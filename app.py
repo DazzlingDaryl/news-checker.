@@ -22,6 +22,7 @@ import calendar
 import datetime
 import difflib
 import functools
+import hashlib
 import threading
 from urllib.parse import quote, quote_plus
 from concurrent.futures import ThreadPoolExecutor
@@ -656,6 +657,103 @@ def api_check():
         "failed": r["failed"],
         "videos": r["videos"],
     })
+
+
+# ---------------------------------------------------------------------------
+# Daily "Real or Overhyped?" poll
+# Votes are kept in memory only: they reset each day, and also whenever the
+# server restarts (Render's free tier restarts after it has been idle).
+# ---------------------------------------------------------------------------
+
+try:
+    from zoneinfo import ZoneInfo
+    UK_TZ = ZoneInfo("Europe/London")
+except Exception:                     # e.g. Windows without time-zone data
+    UK_TZ = UTC
+
+_poll = {}                            # date -> {"headline", "link", "outlet", "real", "overhyped", "voters"}
+_poll_lock = threading.Lock()
+
+
+def uk_today():
+    return datetime.datetime.now(UK_TZ).date().isoformat()
+
+
+def pick_poll_headline():
+    """Today's top headline: BBC News's lead story, or the newest headline if BBC is down."""
+    entries = fetch_feed(HEADLINE_FEEDS["BBC News"])
+    for e in entries or []:
+        title = clean_text(e.get("title", ""))
+        if len(title) >= 15:
+            return {"headline": title, "link": e.get("link", ""), "outlet": "BBC News"}
+    items = top_headlines()
+    if items:
+        a = items[0]
+        return {"headline": a["title"], "link": a["link"], "outlet": a["outlet"]}
+    return None
+
+
+def todays_poll():
+    """Get (or create) today's poll. The headline is fixed for the whole day."""
+    today = uk_today()
+    with _poll_lock:
+        poll = _poll.get(today)
+    if poll:
+        return today, poll
+    picked = pick_poll_headline()           # fetched outside the lock (can be slow)
+    if not picked:
+        return today, None
+    with _poll_lock:
+        if today not in _poll:
+            _poll.clear()                   # forget previous days
+            _poll[today] = dict(picked, real=0, overhyped=0, voters=set())
+        return today, _poll[today]
+
+
+def poll_json(today, poll):
+    total = poll["real"] + poll["overhyped"]
+    return {
+        "date": today, "headline": poll["headline"], "link": poll["link"],
+        "outlet": poll["outlet"], "real": poll["real"], "overhyped": poll["overhyped"],
+        "total": total,
+    }
+
+
+def voter_id(data):
+    """A one-way fingerprint of the browser's random ID, so one browser can't spam votes.
+    (IP addresses aren't used: people on the same Wi-Fi or mobile network often share one.)"""
+    client = str(data.get("client", ""))[:64]
+    if not client:
+        client = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0]
+    return hashlib.sha256((client + uk_today()).encode()).hexdigest()[:16]
+
+
+@app.route("/api/poll")
+def api_poll():
+    today, poll = todays_poll()
+    if not poll:
+        return jsonify({"error": "No poll today yet. Try again in a moment."}), 503
+    with _poll_lock:
+        return jsonify(poll_json(today, poll))
+
+
+@app.route("/api/poll/vote", methods=["POST"])
+def api_poll_vote():
+    data = request.get_json(silent=True) or {}
+    choice = data.get("choice")
+    if choice not in ("real", "overhyped"):
+        return jsonify({"error": "Choose real or overhyped."}), 400
+    today, poll = todays_poll()
+    if not poll:
+        return jsonify({"error": "No poll today yet."}), 503
+    if data.get("date") and data["date"] != today:
+        return jsonify(dict(poll_json(today, poll), stale=True)), 409
+    vid = voter_id(data)
+    with _poll_lock:
+        if vid not in poll["voters"]:
+            poll["voters"].add(vid)
+            poll[choice] += 1
+        return jsonify(poll_json(today, poll))
 
 
 # The manifest and service worker are served from the site root so the
