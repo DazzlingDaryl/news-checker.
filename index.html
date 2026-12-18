@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>News Checker</title>
   <meta name="description" content="Cross-check a headline against BBC, Reuters, AP, The Guardian, Sky News, GB News, The Telegraph and more.">
-  <meta name="theme-color" content="#111418">
+  <meta name="theme-color" content="#000000">
   <meta name="color-scheme" content="dark">
 
   <!-- PWA / Add to Home Screen -->
@@ -19,7 +19,7 @@
 
   <style>
     :root {
-      --bg: #111418; --panel: #1b1f25; --card: #23272e; --card-hover: #2c323b;
+      --bg: #000000; --panel: #0a0a0a; --card: #121212; --card-hover: #1c1c1c;
       --text: #e8eaed; --muted: #9aa4b2; --faint: #7d8794; --line: #2e333b;
       --blue: #2f7de1; --blue-hover: #3d8cf0; --grey: #3a3f47; --grey-hover: #4a505a;
       --red: #b3261e; --red-hover: #cc3027;
@@ -130,7 +130,9 @@
 
     #toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
       background: #2c323b; color: #fff; padding: 8px 14px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
-    #toast.show { opacity: 1; }
+    #toast.show { opacity: 1; } body { background-color: #000000 !important; color: #FFFFFF !important; }
+input, textarea, .card { background-color: #121212 !important; color: #FFFFFF !important; border: 1px solid #333333 !important; }
+button, .btn-primary, .primary { background: linear-gradient(90deg, #E51943 0%, #6A327C 100%) !important; color: #FFFFFF !important; border: none !important; border-radius: 8px !important; }
   </style>
 </head>
 <body>
