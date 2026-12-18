@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>News Checker</title>
+  <meta name="description" content="Cross-check a headline against BBC, Reuters, AP, The Guardian, Sky News, GB News, The Telegraph and more.">
+  <meta name="theme-color" content="#111418">
+  <meta name="color-scheme" content="dark">
+
+  <!-- PWA / Add to Home Screen -->
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="News Checker">
+
+  <style>
+    :root {
+      --bg: #111418; --panel: #1b1f25; --card: #23272e; --card-hover: #2c323b;
+      --text: #e8eaed; --muted: #9aa4b2; --faint: #7d8794; --line: #2e333b;
+      --blue: #2f7de1; --blue-hover: #3d8cf0; --grey: #3a3f47; --grey-hover: #4a505a;
+      --red: #b3261e; --red-hover: #cc3027;
+      --well: #1f7a3a; --partial: #b7791f; --unverified: #b03a2e;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--text); }
+    body {
+      font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      -webkit-text-size-adjust: 100%;
+    }
+    main { max-width: 860px; margin: 0 auto; padding: 14px 14px 40px; }
+    header { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 4px 2px 12px; }
+    h1 { font-size: 22px; margin: 0; }
+    .sub { color: var(--muted); font-size: 13px; }
+
+    .panel { background: var(--panel); border-radius: var(--radius); padding: 12px; margin-bottom: 12px; }
+    textarea {
+      width: 100%; min-height: 84px; resize: vertical; border: 1px solid var(--line);
+      background: #15181d; color: var(--text); border-radius: 10px; padding: 10px 12px;
+      font: inherit; font-size: 16px; /* 16px stops iPhone zooming in */
+    }
+    textarea:focus { outline: 2px solid var(--blue); border-color: transparent; }
+
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+    button, .btn {
+      appearance: none; border: 0; border-radius: 10px; color: #fff; cursor: pointer;
+      font: inherit; font-size: 15px; padding: 10px 14px; min-height: 42px;
+      text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    button:disabled { opacity: .45; cursor: default; }
+    .primary { background: var(--blue); font-weight: 600; flex: 1 1 160px; }
+    .primary:not(:disabled):hover { background: var(--blue-hover); }
+    .secondary { background: var(--grey); }
+    .secondary:not(:disabled):hover { background: var(--grey-hover); }
+    .small { font-size: 13px; padding: 6px 10px; min-height: 32px; border-radius: 8px; }
+
+    .video-row { margin-top: 10px; }
+    .video-row .label { font-weight: 600; font-size: 14px; width: 100%; margin-bottom: 2px; }
+    .video { background: var(--red); font-size: 13px; padding: 7px 10px; min-height: 36px; border-radius: 8px; flex: 1 1 calc(50% - 8px); }
+    .video:not(:disabled):hover { background: var(--red-hover); }
+    @media (min-width: 600px) { .video-row .label { width: auto; margin: 0 4px 0 0; } .video { flex: 0 0 auto; } }
+
+    .spinner { display: none; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; margin-top: 10px; }
+    .spinner.on { display: flex; }
+    .spinner i { width: 18px; height: 18px; border-radius: 50%; border: 3px solid #3a3f47; border-top-color: var(--blue); animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .bar { display: flex; align-items: center; gap: 8px; }
+    .bar h2 { font-size: 16px; margin: 0; }
+    .bar .hint { color: var(--faint); font-size: 13px; flex: 1; }
+    .bar h2 { flex: 0 0 auto; }
+    @media (max-width: 480px) { .bar .hint { display: none; } .bar h2 { flex: 1; } }
+    #headlines { max-height: 130px; overflow-y: auto; margin-top: 8px; -webkit-overflow-scrolling: touch; }
+    #headlines.hidden { display: none; }
+    .headline {
+      display: flex; gap: 10px; width: 100%; text-align: left; background: var(--card); color: var(--text);
+      border-radius: 8px; padding: 8px 10px; margin-bottom: 4px; min-height: 0; font-size: 14px;
+    }
+    .headline:hover, .headline:focus-visible { background: var(--card-hover); }
+    .headline .src { color: #7fb2ff; font-weight: 600; font-size: 12px; flex: 0 0 96px; }
+    .headline .src span { display: block; color: var(--faint); font-weight: 400; }
+
+    #banner { display: none; border-radius: var(--radius); padding: 12px 14px; margin-bottom: 6px; }
+    #banner.show { display: block; }
+    #banner.well { background: var(--well); } #banner.partial { background: var(--partial); } #banner.unverified { background: var(--unverified); }
+    #banner .top { display: flex; align-items: center; gap: 10px; }
+    #banner h2 { font-size: 18px; margin: 0; flex: 1; }
+    #banner ul { margin: 6px 0 0; padding-left: 20px; font-size: 14px; }
+    #copy { background: rgba(0,0,0,.35); }
+    #notfound { color: var(--faint); font-size: 13px; margin: 0 4px 12px; }
+
+    #results h3 { font-size: 16px; margin: 16px 2px 6px; }
+    .muted { color: var(--muted); font-size: 14px; margin: 4px 2px; }
+    .warn { color: #e0a030; font-size: 14px; margin: 12px 2px 4px; }
+    .error { color: #ff7b72; }
+    .card { background: var(--card); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+    .card .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; }
+    .card .meta b { font-size: 14px; }
+    .card .meta time { color: var(--muted); }
+    .badge { font-size: 12px; padding: 2px 8px; border-radius: 6px; color: #fff; }
+    .b-strong { background: var(--well); } .b-partial { background: #8a6a1f; } .b-fact { background: #5b4bb7; } .b-untrusted { background: #4a4f57; }
+    .card p { margin: 6px 0 8px; font-size: 15px; }
+    .card a.btn { background: var(--blue); font-size: 14px; padding: 6px 12px; min-height: 34px; border-radius: 8px; }
+    .reminder { color: var(--faint); font-size: 13px; margin: 14px 2px; }
+    #toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+      background: #2c323b; color: #fff; padding: 8px 14px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>News Checker</h1>
+    <span class="sub">BBC, Reuters, AP, Guardian, Sky, GB News, Telegraph &amp; more</span>
+  </header>
+
+  <section class="panel">
+    <label for="claim" class="sub" style="display:block;margin:0 2px 6px">Paste a headline, claim or snippet</label>
+    <textarea id="claim" placeholder="e.g. Bank of England cuts interest rates" enterkeyhint="go"></textarea>
+    <div class="row">
+      <button id="check" class="primary">Check Headline</button>
+      <button id="clear" class="secondary">Clear</button>
+    </div>
+    <div class="row video-row" id="videos">
+      <span class="label">Watch Video Coverage:</span>
+      <button class="video" data-key="All YouTube" disabled>▶ All YouTube</button>
+      <button class="video" data-key="BBC News" disabled>▶ BBC News</button>
+      <button class="video" data-key="GB News" disabled>▶ GB News</button>
+      <button class="video" data-key="Sky News" disabled>▶ Sky News</button>
+    </div>
+    <div class="spinner" id="spinner"><i></i><span>Searching news sources (10-20 seconds)…</span></div>
+  </section>
+
+  <section class="panel">
+    <div class="bar">
+      <h2>Today's Top Headlines</h2>
+      <span class="hint">tap one to check it</span>
+      <button id="toggle" class="secondary small">Hide ▴</button>
+      <button id="refresh" class="secondary small">⟳</button>
+    </div>
+    <div id="headlines"><p class="muted">Loading the latest headlines…</p></div>
+  </section>
+
+  <section id="banner" aria-live="polite">
+    <div class="top">
+      <h2 id="status"></h2>
+      <button id="copy" class="small">Copy Summary</button>
+    </div>
+    <ul id="reasons"></ul>
+  </section>
+  <p id="notfound" hidden></p>
+
+  <section id="results">
+    <p class="muted">Paste a headline above and tap Check Headline, or tap one of today's headlines.</p>
+  </section>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let busy = false, last = null, headlinesShown = true;
+
+function el(tag, attrs = {}, ...children) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v);
+  }
+  for (const c of children) if (c != null) n.append(c);
+  return n;
+}
+function fmtDate(iso, timeOnly) {
+  if (!iso) return timeOnly ? "" : "Date unknown";
+  const d = new Date(iso);
+  return timeOnly ? d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
+                  : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("show"), 1800);
+}
+
+// ---- Today's Top Headlines ----
+async function loadHeadlines(force) {
+  const box = $("headlines");
+  $("refresh").disabled = true;
+  box.replaceChildren(el("p", { class: "muted", text: "Loading the latest headlines…" }));
+  try {
+    const res = await fetch("/api/headlines" + (force ? "?refresh=1" : ""));
+    const items = await res.json();
+    box.replaceChildren();
+    if (!items.length) throw new Error("none");
+    for (const a of items) {
+      const b = el("button", { class: "headline", type: "button" },
+        el("span", { class: "src" }, a.outlet, el("span", { text: fmtDate(a.date, true) })),
+        el("span", { text: a.title }));
+      b.addEventListener("click", () => { $("claim").value = a.title; runCheck(); });
+      box.append(b);
+    }
+  } catch (e) {
+    box.replaceChildren(el("p", { class: "warn", text: "Couldn't load headlines. Check your connection and tap ⟳." }));
+  }
+  $("refresh").disabled = false;
+}
+function toggleHeadlines(show) {
+  headlinesShown = show === undefined ? !headlinesShown : show;
+  $("headlines").classList.toggle("hidden", !headlinesShown);
+  $("toggle").textContent = headlinesShown ? "Hide ▴" : "Show ▾";
+}
+
+// ---- Checking ----
+function setBusy(on) {
+  busy = on;
+  $("check").disabled = on; $("clear").disabled = on;
+  $("check").textContent = on ? "Checking…" : "Check Headline";
+  $("spinner").classList.toggle("on", on);
+}
+function setVideos(enabled) {
+  document.querySelectorAll(".video").forEach((b) => (b.disabled = !enabled));
+}
+function hideBanner() {
+  $("banner").className = ""; $("notfound").hidden = true; last = null; setVideos(false);
+}
+
+async function runCheck() {
+  if (busy) return;
+  const claim = $("claim").value.replace(/\s+/g, " ").trim();
+  if (claim.length < 8) {
+    $("results").replaceChildren(el("p", { class: "warn", text: "Please paste a longer headline or claim." }));
+    return;
+  }
+  setBusy(true); hideBanner();
+  $("results").replaceChildren(el("p", { class: "muted", text: "Searching…" }));
+  try {
+    const res = await fetch("/api/check", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ claim }),
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    render(data);
+  } catch (e) {
+    const msg = e instanceof TypeError ? "Couldn't reach the server. Check your connection and try again." : e.message;
+    $("results").replaceChildren(el("p", { class: "error", text: msg }));
+  }
+  setBusy(false);
+}
+
+function card(a) {
+  const cls = a.strength === "Fact-check" ? "b-fact" : a.strength === "Strong match" ? "b-strong" : "b-partial";
+  const meta = el("div", { class: "meta" },
+    el("b", { text: a.outlet }), el("time", { text: fmtDate(a.date) }),
+    el("span", { class: "badge " + cls, text: a.strength }),
+    a.trusted ? null : el("span", { class: "badge b-untrusted", text: "Not on trusted list" }));
+  const link = a.link ? el("a", { class: "btn", href: a.link, target: "_blank", rel: "noopener noreferrer", text: "Open story ↗" }) : null;
+  return el("div", { class: "card" }, meta, el("p", { text: a.title }), link);
+}
+
+function render(r) {
+  last = r;
+  const banner = $("banner");
+  banner.className = "show " + r.level;
+  $("status").textContent = "Status: " + r.rating;
+  $("reasons").replaceChildren(...r.reasons.map((x) => el("li", { text: x })));
+  $("notfound").textContent = r.not_found.length ? "Not found yet in: " + r.not_found.join(", ")
+                                                 : "Found in every trusted outlet searched.";
+  $("notfound").hidden = false;
+  setVideos(true);
+
+  const out = [el("p", { class: "muted", text: "Key words used: " + r.keywords.join(", ") }),
+               el("h3", { text: "Matching headlines" })];
+  if (!r.matches.length) out.push(el("p", { class: "muted", text: "No matching headlines found." }));
+  r.matches.forEach((a) => out.push(card(a)));
+  if (r.fact_checks.length) {
+    out.push(el("h3", { text: "Possibly relevant fact-checks" }));
+    r.fact_checks.forEach((a) => out.push(card(a)));
+  }
+  if (r.failed.length) out.push(el("p", { class: "warn", text: "Couldn't reach this time: " + r.failed.join(", ") }));
+  out.push(el("p", { class: "reminder", text: "Reminder: this shows whether trusted outlets are REPORTING the story, not whether it is true. Open the links and judge for yourself." }));
+  $("results").replaceChildren(...out);
+
+  if (window.innerHeight < 800 || window.innerWidth < 600) toggleHeadlines(false);   // give the results room on phones
+  banner.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// ---- Copy Summary ----
+async function copySummary() {
+  if (!last) return;
+  const lines = ["Headline: " + last.claim, "Verdict: " + last.rating, "", "Why:",
+                 ...last.reasons.map((x) => "- " + x), ""];
+  if (last.matches.length) {
+    lines.push("Matching coverage:");
+    for (const a of last.matches) lines.push(`- ${a.outlet} (${fmtDate(a.date)}): ${a.title}`, "  " + a.link);
+  } else lines.push("Matching coverage: none found");
+  if (last.not_found.length) lines.push("", "Not found yet in: " + last.not_found.join(", "));
+  const text = lines.join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {               // fallback for older browsers
+    const t = el("textarea"); t.value = text; document.body.append(t); t.select();
+    document.execCommand("copy"); t.remove();
+  }
+  $("copy").textContent = "Copied ✓"; toast("Summary copied");
+  setTimeout(() => ($("copy").textContent = "Copy Summary"), 1500);
+}
+
+// ---- Wire up ----
+$("check").addEventListener("click", runCheck);
+$("clear").addEventListener("click", () => {
+  if (busy) return;
+  $("claim").value = ""; hideBanner();
+  $("results").replaceChildren(el("p", { class: "muted", text: "Paste a headline above and tap Check Headline, or tap one of today's headlines." }));
+  $("claim").focus();
+});
+$("claim").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey || !e.shiftKey && window.innerWidth < 600)) { e.preventDefault(); runCheck(); }
+});
+$("copy").addEventListener("click", copySummary);
+$("refresh").addEventListener("click", () => loadHeadlines(true));
+$("toggle").addEventListener("click", () => toggleHeadlines());
+document.querySelectorAll(".video").forEach((b) =>
+  b.addEventListener("click", () => { if (last) window.open(last.videos[b.dataset.key], "_blank", "noopener"); }));
+
+loadHeadlines(false);
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {}));
+}
+</script>
+</body>
+</html>
