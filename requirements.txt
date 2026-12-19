@@ -2,3 +2,4 @@ flask
 feedparser
 requests
 gunicorn
+google-genai
