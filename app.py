@@ -30,6 +30,33 @@ from concurrent.futures import ThreadPoolExecutor
 import requests
 import feedparser
 from flask import Flask, jsonify, render_template, request, send_from_directory
+try:
+    from google import genai
+    gemini_client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY")) if os.environ.get("GEMINI_API_KEY") else None
+except Exception:
+   gemini_client = None
+def ask_gemini(claim, matches):
+
+        
+    """Ask Gemini for a short, neutral summary of the claim and matched headlines."""
+    if not gemini_client:
+        return None
+
+    try:
+        headlines = "\n".join(f"- {a.get('reputable') or a['outlet']}: {a['title']}" for a in matches[:6])
+        prompt = (
+            f"A user wants to check this news headline or claim:\n\"{claim}\"\n\n"
+            f"Related headlines found from news outlets:\n{headlines or 'None found.'}\n\n"
+            "In 2-3 short, neutral sentences, summarise whether the claim looks supported, "
+            "partially supported, or unverified based on these headlines, and note any clickbait tone."
+        )
+        resp = gemini_client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt,
+        )
+        return resp.text.strip()
+    except Exception:
+        return None  
 
 UTC = datetime.timezone.utc
 OLDEST = datetime.datetime.min.replace(tzinfo=UTC)
@@ -656,6 +683,7 @@ def api_check():
         "not_found": r["not_found"],
         "failed": r["failed"],
         "videos": r["videos"],
+        "ai_summary": ask_gemini(r["claim"], r["matches"]),
     })
 
 
