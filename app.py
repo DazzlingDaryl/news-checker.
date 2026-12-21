@@ -25,6 +25,8 @@ import functools
 import hashlib
 import ipaddress
 import threading
+import xml.etree.ElementTree as ET
+from collections import Counter
 from urllib.parse import quote, quote_plus
 from concurrent.futures import ThreadPoolExecutor
 
@@ -682,6 +684,149 @@ def article_json(a, fact_check=False):
 @app.route("/")
 def index():
     return render_template("index.html")
+
+
+# ---------------------------------------------------------------------------
+# Trending Now
+# Top UK search trends from Google Trends' free RSS feed. If Google blocks
+# the request, fall back to the words that appear most in today's headlines.
+# Each chip carries a full headline to check, because a bare trend word such
+# as "cricket" is too vague to cross-check on its own.
+# ---------------------------------------------------------------------------
+
+TRENDS_URL = "https://trends.google.com/trending/rss?geo=GB"
+TRENDS_NS = {"ht": "https://trends.google.com/trending/rss"}
+TRENDING_COUNT = 8
+TRENDING_CACHE_MINUTES = 20
+FALLBACK_CACHE_MINUTES = 5          # retry Google sooner after a fallback
+_trending = {"time": 0, "data": None, "ttl": 0}
+_trending_lock = threading.Lock()
+
+
+def _traffic(text):
+    """Turn Google's '2K+' or '50,000+' into a number for sorting."""
+    m = re.match(r"([\d.,]+)\s*([KM]?)", (text or "").replace(",", ""), re.I)
+    if not m:
+        return 0
+    n = float(m.group(1))
+    return int(n * {"K": 1_000, "M": 1_000_000}.get(m.group(2).upper(), 1))
+
+
+def google_trends():
+    """Top UK trends with their lead news headline, or None if Google refuses."""
+    for headers in (HEADERS, PLAIN_HEADERS):
+        try:
+            resp = requests.get(TRENDS_URL, headers=headers, timeout=TIMEOUT)
+            if resp.status_code in (401, 403, 406, 429) and headers is HEADERS:
+                continue
+            resp.raise_for_status()
+            root = ET.fromstring(resp.content)
+            break
+        except Exception as err:
+            print(f"[trending] Google Trends failed: {type(err).__name__}: {str(err)[:150]}", flush=True)
+            return None
+    else:
+        return None
+    trends = []
+    for pos, item in enumerate(root.iter("item")):
+        term = clean_text(item.findtext("title", ""))
+        if not term:
+            continue
+        news = item.find("ht:news_item", TRENDS_NS)
+        headline = link = source = ""
+        if news is not None:
+            headline = clean_text(news.findtext("ht:news_item_title", "", TRENDS_NS))
+            link = (news.findtext("ht:news_item_url", "", TRENDS_NS) or "").strip()
+            source = clean_text(news.findtext("ht:news_item_source", "", TRENDS_NS))
+        traffic = clean_text(item.findtext("ht:approx_traffic", "", TRENDS_NS))
+        if len(headline) >= 15:
+            query = headline
+        else:   # no story attached: search the trend itself (padded so it's long enough to check)
+            query = term if len(term) >= 15 else f"{term} latest news"
+        trends.append({"label": term, "query": query,
+                       "traffic": traffic, "source": source, "link": link,
+                       "_rank": (-_traffic(traffic), pos)})
+    if not trends:
+        return None
+    trends.sort(key=lambda t: t["_rank"])
+    for t in trends:
+        del t["_rank"]
+    return trends[:TRENDING_COUNT]
+
+
+def headline_keyword_trends():
+    """Fallback: the names and words that appear most across today's headlines."""
+    items = top_headlines(limit=60)          # newest first
+    counts, best, capital, lower = Counter(), {}, set(), set()
+    for a in items:
+        tokens = tokenize(a["title"])
+        first = stem(tokens[0]) if tokens else ""
+        seen = set()
+        for stem_, word in extract_keywords(a["title"], limit=8):
+            if stem_ in seen or any(ch.isdigit() for ch in word):
+                continue
+            seen.add(stem_)
+            counts[stem_] += 1
+            best.setdefault(stem_, (word, a))   # the newest headline using this word
+            if word[:1].isupper():
+                capital.add(stem_)
+                if stem_ != first:
+                    best[stem_] = (word, best[stem_][1])
+            elif stem_ != first:
+                lower.add(stem_)
+    # A word that's always capitalised is probably a name or place
+    is_name = capital - lower
+    ranked = sorted(counts, key=lambda k: (-counts[k], k not in is_name))
+
+    # One chip per story, labelled with that story's top one or two words
+    chips = {}                                   # headline -> list of (stem, word)
+    for k in ranked:
+        if counts[k] < 2 and (len(chips) >= 4 or k not in is_name):
+            continue
+        word, a = best[k]
+        words = chips.setdefault(a["title"], [])
+        if len(words) < 2:
+            words.append((k, word if k in is_name else word.lower()))
+        if len(chips) >= TRENDING_COUNT:
+            break
+    trends = []
+    for title, words in chips.items():
+        a = next(x for x in items if x["title"] == title)
+        low = title.lower()
+        words.sort(key=lambda kw: low.find(kw[1].lower()) if kw[1].lower() in low else 999)
+        n = max(counts[k] for k, _ in words)
+        label = " ".join(w for _, w in words)
+        trends.append({"label": label[:1].upper() + label[1:], "query": title,
+                       "traffic": f"{n} headlines" if n > 1 else "",
+                       "source": a["outlet"], "link": a.get("link", "")})
+    return trends
+
+
+def trending_topics(force=False):
+    now = time.time()
+    with _trending_lock:
+        if not force and _trending["data"] and now - _trending["time"] < _trending["ttl"]:
+            return _trending["data"]
+    topics = google_trends()
+    source, ttl = "Google Trends UK", TRENDING_CACHE_MINUTES * 60
+    if not topics:
+        topics = headline_keyword_trends()
+        source, ttl = "Today's headlines", FALLBACK_CACHE_MINUTES * 60
+    data = {"source": source, "topics": topics,
+            "updated": datetime.datetime.now(UTC).isoformat()}
+    if topics:
+        with _trending_lock:
+            _trending.update(time=now, data=data, ttl=ttl)
+    return data
+
+
+@app.route("/api/trending")
+def api_trending():
+    try:
+        return jsonify(trending_topics(force=request.args.get("refresh") == "1"))
+    except Exception as err:
+        print(f"[trending] failed: {type(err).__name__}: {str(err)[:150]}", flush=True)
+        return jsonify({"source": "", "topics": []}), 503
 
 
 @app.route("/api/headlines")

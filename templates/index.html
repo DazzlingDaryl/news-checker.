@@ -119,6 +119,14 @@
     .weather .w-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
     .weather .w-sub span { white-space: nowrap; }
 
+    .trending h2 { font-size: 15px; margin: 0; flex: 1; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .chip { background: #262b33; border: 1px solid #343a44; color: var(--text); border-radius: 18px;
+      padding: 6px 12px; min-height: 34px; font-size: 14px; gap: 6px; }
+    .chip:hover, .chip:focus-visible { background: #2f3540; border-color: var(--blue); }
+    .chip small { color: #ffb35c; font-size: 11px; font-weight: 600; }
+    .trending .foot { color: var(--faint); font-size: 12px; margin: 8px 2px 0; }
+
     .poll h2 { font-size: 15px; margin: 0; flex: 1; }
     .poll .q { margin: 8px 2px 10px; font-size: 15px; }
     .poll .q small { display: block; color: var(--faint); font-size: 12px; margin-top: 2px; }
@@ -190,6 +198,15 @@
       <button class="video" data-key="Sky News" disabled>▶ Sky News</button>
     </div>
     <div class="spinner" id="spinner"><i></i><span>Searching news sources (10-20 seconds)…</span></div>
+  </section>
+
+  <section class="panel trending" id="trending" hidden>
+    <div class="bar">
+      <h2>📈 Trending Now</h2>
+      <button id="trend-refresh" class="secondary small" aria-label="Refresh trending topics">⟳</button>
+    </div>
+    <div class="chips" id="trend-chips"></div>
+    <p class="foot" id="trend-foot"></p>
   </section>
 
   <section class="panel">
@@ -513,6 +530,33 @@ function startWeather() {
   if (precise) usePreciseLocation(true);
 }
 
+// ---- Trending Now ----
+async function loadTrending(force) {
+  $("trend-refresh").disabled = true;
+  try {
+    const res = await fetch("/api/trending" + (force ? "?refresh=1" : ""));
+    const data = await res.json();
+    if (!data.topics || !data.topics.length) throw new Error("none");
+    $("trend-chips").replaceChildren(...data.topics.map((t) => {
+      const chip = el("button", { class: "chip", type: "button", title: t.query },
+        t.label, t.traffic ? el("small", { text: t.traffic }) : null);
+      chip.addEventListener("click", () => {
+        if (busy) return;
+        $("claim").value = t.query;
+        runCheck();
+        $("claim").scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+      return chip;
+    }));
+    const mins = Math.max(0, Math.round((Date.now() - new Date(data.updated)) / 60000));
+    $("trend-foot").textContent = `From ${data.source} · updated ${mins ? mins + " min ago" : "just now"} · tap a topic to check its top story`;
+    $("trending").hidden = false;
+  } catch (e) {
+    if (force) toast("Couldn't load trending topics");
+  }
+  $("trend-refresh").disabled = false;
+}
+
 // ---- Wire up ----
 $("check").addEventListener("click", runCheck);
 $("clear").addEventListener("click", () => {
@@ -542,6 +586,8 @@ updateStreak();
 startWeather();
 $("w-locate").addEventListener("click", () => usePreciseLocation(false));
 loadHeadlines(false);
+loadTrending(false);
+$("trend-refresh").addEventListener("click", () => loadTrending(true));
 loadPoll();
 
 if ("serviceWorker" in navigator) {
