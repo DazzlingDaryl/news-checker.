@@ -2,7 +2,7 @@
 // Saves the app's page and icons so it installs cleanly and still opens
 // without a connection. News checks always go to the live server.
 
-const CACHE = "news-checker-v4";
+const CACHE = "news-checker-v5";
 const SHELL = [
   "/",
   "/manifest.json",

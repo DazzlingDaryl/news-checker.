@@ -63,7 +63,8 @@
     .video-row { margin-top: 10px; }
     .video-row .label { font-weight: 600; font-size: 14px; width: 100%; margin-bottom: 2px; }
     .video { background: var(--red); font-size: 13px; padding: 7px 10px; min-height: 36px; border-radius: 8px; flex: 1 1 calc(50% - 8px); }
-    .video:not(:disabled):hover { background: var(--red-hover); }
+    .video:not([aria-disabled="true"]):hover { background: var(--red-hover); }
+    .video[aria-disabled="true"] { opacity: .45; pointer-events: none; cursor: default; }
     @media (min-width: 600px) { .video-row .label { width: auto; margin: 0 4px 0 0; } .video { flex: 0 0 auto; } }
 
     .spinner { display: none; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; margin-top: 10px; }
@@ -192,10 +193,10 @@
     </div>
     <div class="row video-row" id="videos">
       <span class="label">Watch Video Coverage:</span>
-      <button class="video" data-key="All YouTube" disabled>▶ All YouTube</button>
-      <button class="video" data-key="BBC News" disabled>▶ BBC News</button>
-      <button class="video" data-key="GB News" disabled>▶ GB News</button>
-      <button class="video" data-key="Sky News" disabled>▶ Sky News</button>
+      <a class="btn video" data-key="All YouTube" target="_blank" rel="noopener noreferrer" aria-disabled="true">▶ All YouTube</a>
+      <a class="btn video" data-key="BBC News" target="_blank" rel="noopener noreferrer" aria-disabled="true">▶ BBC News</a>
+      <a class="btn video" data-key="GB News" target="_blank" rel="noopener noreferrer" aria-disabled="true">▶ GB News</a>
+      <a class="btn video" data-key="Sky News" target="_blank" rel="noopener noreferrer" aria-disabled="true">▶ Sky News</a>
     </div>
     <div class="spinner" id="spinner"><i></i><span>Searching news sources (10-20 seconds)…</span></div>
   </section>
@@ -296,7 +297,12 @@ function setBusy(on) {
   $("spinner").classList.toggle("on", on);
 }
 function setVideos(enabled) {
-  document.querySelectorAll(".video").forEach((b) => (b.disabled = !enabled));
+  // Real links (not window.open) so iOS hands them to Safari/YouTube cleanly
+  document.querySelectorAll(".video").forEach((a) => {
+    const url = enabled && last && last.videos ? last.videos[a.dataset.key] : null;
+    if (url) { a.href = url; a.setAttribute("aria-disabled", "false"); a.removeAttribute("tabindex"); }
+    else { a.removeAttribute("href"); a.setAttribute("aria-disabled", "true"); a.tabIndex = -1; }
+  });
 }
 function hideBanner() {
   $("banner").className = ""; $("notfound").hidden = true; $("share").hidden = true; last = null; setVideos(false);
@@ -335,8 +341,11 @@ function card(a) {
   return el("div", { class: "card" }, meta, el("p", { text: a.title }), link);
 }
 
-function render(r) {
+function render(r, restoring) {
   last = r;
+  if (!restoring) {
+    try { sessionStorage.setItem("nc-last", JSON.stringify({ at: Date.now(), r })); } catch (e) {}
+  }
   const banner = $("banner");
   banner.className = "show " + r.level;
   $("status").textContent = "Status: " + r.rating;
@@ -363,6 +372,7 @@ function render(r) {
   out.push(el("p", { class: "reminder", text: "Reminder: this shows whether trusted outlets are REPORTING the story, not whether it is true. Open the links and judge for yourself." }));
   $("results").replaceChildren(...out);
 
+  if (restoring) return;
   if (window.innerHeight < 800 || window.innerWidth < 600) toggleHeadlines(false);   // give the results room on phones
   banner.scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -562,6 +572,7 @@ $("check").addEventListener("click", runCheck);
 $("clear").addEventListener("click", () => {
   if (busy) return;
   $("claim").value = ""; hideBanner();
+  try { sessionStorage.removeItem("nc-last"); } catch (e) {}
   $("results").replaceChildren(el("p", { class: "muted", text: "Paste a headline above and tap Check Headline, or tap one of today's headlines." }));
   $("claim").focus();
 });
@@ -571,8 +582,8 @@ $("claim").addEventListener("keydown", (e) => {
 $("copy").addEventListener("click", copySummary);
 $("refresh").addEventListener("click", () => loadHeadlines(true));
 $("toggle").addEventListener("click", () => toggleHeadlines());
-document.querySelectorAll(".video").forEach((b) =>
-  b.addEventListener("click", () => { if (last) window.open(last.videos[b.dataset.key], "_blank", "noopener"); }));
+document.querySelectorAll(".video").forEach((a) =>
+  a.addEventListener("click", (e) => { if (a.getAttribute("aria-disabled") === "true") e.preventDefault(); }));
 
 $("whatsapp").addEventListener("click", copyForWhatsApp);
 document.querySelectorAll("#poll-choices button").forEach((b) =>
@@ -589,6 +600,40 @@ loadHeadlines(false);
 loadTrending(false);
 $("trend-refresh").addEventListener("click", () => loadTrending(true));
 loadPoll();
+
+// Bring back the last result after a reload (e.g. after the blank-screen fix below)
+try {
+  const saved = JSON.parse(sessionStorage.getItem("nc-last") || "null");
+  if (saved && Date.now() - saved.at < 2 * 60 * 60 * 1000) { $("claim").value = saved.r.claim; render(saved.r, true); }
+} catch (e) {}
+
+// ---- iPhone Home Screen blank-screen recovery ----
+// iOS can restore the app from its back-forward cache, or wake it after
+// YouTube, as a frozen white page. Reload cleanly when that happens; the
+// last result is restored from sessionStorage above.
+function pageLooksBlank() {
+  const main = document.querySelector("main");
+  return !main || main.getBoundingClientRect().height < 50 || !document.body.offsetHeight;
+}
+let reloading = false;
+function reloadOnce() {
+  if (reloading) return;
+  reloading = true;
+  location.reload();
+}
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) reloadOnce();      // restored from back-forward cache: refresh
+});
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
+  if (!hiddenAt) return;
+  const away = Date.now() - hiddenAt;
+  // Back from another app: reload if the page is blank, or if we were away a long time
+  requestAnimationFrame(() => {
+    if (pageLooksBlank() || away > 30 * 60 * 1000) reloadOnce();
+  });
+});
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {}));
