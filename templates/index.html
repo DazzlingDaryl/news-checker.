@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en-GB">
+<html lang="en-GB"{% if trial_theme %} class="trial"{% endif %} data-trial-until="{{ trial_until }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>News Checker</title>
   <meta name="description" content="Cross-check a headline against BBC, Reuters, AP, The Guardian, Sky News, GB News, The Telegraph and more.">
-  <meta name="theme-color" content="#111418">
+  <meta name="theme-color" content="{{ '#ffffff' if trial_theme else '#111418' }}">
   <meta name="color-scheme" content="dark">
 
   <!-- PWA / Add to Home Screen -->
@@ -14,7 +14,21 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="{{ 'default' if trial_theme else 'black-translucent' }}">
+  <script>
+    // Trial theme: switch back to the normal dark theme at the end time,
+    // even if the app is left open (or a cached copy is shown offline)
+    (function () {
+      var h = document.documentElement, until = Date.parse(h.dataset.trialUntil || "");
+      function off() {
+        h.classList.remove("trial");
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute("content", "#111418");
+      }
+      if (!h.classList.contains("trial")) return;
+      if (!(until > Date.now())) off(); else setTimeout(off, Math.min(until - Date.now(), 2147483000));
+    })();
+  </script>
   <meta name="apple-mobile-web-app-title" content="News Checker">
 
   <style>
@@ -144,6 +158,35 @@
     .share-row { margin: 0 2px 12px; }
     .wa { background: #1f8f4e; font-size: 14px; padding: 8px 14px; min-height: 38px; }
     .wa:hover { background: #24a55a; }
+
+    /* ---- Trial theme: white with a red-to-purple gradient (switches off automatically) ---- */
+    html.trial {
+      color-scheme: light;
+      --bg: #ffffff; --panel: #f7f4f8; --card: #ffffff; --card-hover: #f4eef7;
+      --text: #111111; --muted: #5d5766; --faint: #8b8494; --line: #e6dfeb;
+      --grey: #ece6f0; --grey-hover: #e1d8e8; --blue: #9a2f63; --blue-hover: #872a58;
+      --grad: linear-gradient(100deg, #c0293c 0%, #a12d55 45%, #77448f 100%);
+    }
+    html.trial .panel { border: 1px solid var(--line); }
+    html.trial header { background: var(--grad); color: #fff; padding: 14px 16px; border-radius: 16px; margin: 4px 0 14px; }
+    html.trial header .sub { color: rgba(255, 255, 255, .85); }
+    html.trial .streak { background: rgba(255, 255, 255, .18); color: #fff; border-color: rgba(255, 255, 255, .35); }
+    html.trial .primary, html.trial .card a.btn { background: var(--grad); }
+    html.trial .primary:not(:disabled):hover, html.trial .card a.btn:hover { filter: brightness(1.08); }
+    html.trial .secondary { color: var(--text); }
+    html.trial textarea { background: #fff; border-color: var(--line); color: var(--text); }
+    html.trial textarea:focus { outline-color: #a12d55; }
+    html.trial .card, html.trial .headline { border: 1px solid var(--line); }
+    html.trial .headline .src { color: #a12d55; }
+    html.trial .chip { background: #fff; border-color: var(--line); color: var(--text); }
+    html.trial .chip:hover, html.trial .chip:focus-visible { background: #fbf6fc; border-color: #a12d55; }
+    html.trial .chip small { color: #c0293c; }
+    html.trial .meter { background: #ece6f0; }
+    html.trial .pct .r { color: #1f7a3a; } html.trial .pct .o { color: #b65a22; }
+    html.trial .warn { color: #a86400; } html.trial .error { color: #c0293c; }
+    html.trial .spinner i { border-color: #e6dfeb; border-top-color: #a12d55; }
+    html.trial #toast { background: #2a2230; }
+    html.trial #banner, html.trial #banner h2 { color: #fff; }
 
     #toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
       background: #2c323b; color: #fff; padding: 8px 14px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }

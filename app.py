@@ -681,9 +681,17 @@ def article_json(a, fact_check=False):
     }
 
 
+# Temporary light red-to-purple theme. It switches itself off at this time
+# (UK time is UTC in winter) and the normal dark theme comes back, with no
+# redeploy needed. Change the date to try it again, or delete this to stop.
+TRIAL_THEME_UNTIL = datetime.datetime(2026, 12, 21, 21, 0, tzinfo=UTC)
+
+
 @app.route("/")
 def index():
-    return render_template("index.html")
+    trial = datetime.datetime.now(UTC) < TRIAL_THEME_UNTIL
+    return render_template("index.html", trial_theme=trial,
+                           trial_until=TRIAL_THEME_UNTIL.isoformat())
 
 
 # ---------------------------------------------------------------------------
