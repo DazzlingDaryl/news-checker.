@@ -496,6 +496,11 @@ def clickbait_signals(claim):
     return reasons
 
 
+# YouTube's own "Upload date: This week" search filter, so the video buttons
+# show current coverage rather than old clips on a similar topic
+YOUTUBE_THIS_WEEK = "EgIIAw%3D%3D"
+
+
 def video_links(keywords, claim):
     """YouTube search links for the headline's key words, plus each outlet's name."""
     low = claim.lower()
@@ -506,7 +511,8 @@ def video_links(keywords, claim):
     for label, outlet in (("All YouTube", ""), ("BBC News", "BBC News"),
                           ("GB News", "GB News"), ("Sky News", "Sky News")):
         q = (terms + " " + outlet).strip()
-        links[label] = "https://www.youtube.com/results?search_query=" + quote(q)
+        links[label] = ("https://www.youtube.com/results?search_query=" + quote(q)
+                        + "&sp=" + YOUTUBE_THIS_WEEK)
     return links
 
 
