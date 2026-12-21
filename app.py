@@ -117,7 +117,15 @@ DIRECT_FEEDS = {
 
 # Reuters and AP don't offer public RSS feeds any more, so we reach them
 # (and older BBC/Guardian stories) through free Google News search feeds.
-GOOGLE_NEWS_SITES = ["reuters.com", "apnews.com", "bbc.co.uk", "theguardian.com"]
+GOOGLE_NEWS_SITES = ["reuters.com", "apnews.com", "bbc.co.uk", "theguardian.com", "telegraph.co.uk"]
+
+# Some outlets block requests from cloud servers like Render's. When their own
+# RSS feed refuses us, their stories still come through Google News search.
+FALLBACK_SITES = {"The Guardian": "theguardian.com", "The Telegraph": "telegraph.co.uk"}
+
+# A plain, honest identity to try if a site rejects the browser-style one
+PLAIN_HEADERS = {"User-Agent": "UK-News-Checker/1.0 (+https://news-checker-lvvd.onrender.com)",
+                 "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.5"}
 
 # Outlets on the trusted list. Matching is on the outlet name.
 REPUTABLE_EXACT = {
@@ -320,12 +328,17 @@ def fetch_feed(url, force=False):
     if cached and not force and now - cached[0] < CACHE_MINUTES * 60:
         return cached[1]
     entries = None
-    try:
-        resp = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
-        resp.raise_for_status()
-        entries = feedparser.parse(resp.content).entries
-    except Exception:
-        entries = None
+    for headers in (HEADERS, PLAIN_HEADERS):
+        try:
+            resp = requests.get(url, headers=headers, timeout=TIMEOUT)
+            if resp.status_code in (401, 403, 406, 429) and headers is HEADERS:
+                print(f"[feed] {url} refused with HTTP {resp.status_code}; retrying with plain identity", flush=True)
+                continue
+            resp.raise_for_status()
+            entries = feedparser.parse(resp.content).entries
+        except Exception as err:
+            print(f"[feed] {url} failed: {type(err).__name__}: {str(err)[:150]}", flush=True)
+        break
     if entries is not None:
         with _cache_lock:
             _feed_cache[url] = (now, entries)
@@ -378,7 +391,7 @@ def google_news(query):
     return results
 
 
-def gather_google(pool, keywords, status):
+def gather_google(pool, keywords, status, site_ok=None):
     """Search Google News generally, per trusted site, and for fact-checks."""
     words = [orig for _, orig in keywords]
     query = " ".join(words[:6])
@@ -397,11 +410,13 @@ def gather_google(pool, keywords, status):
             if more:
                 general += more
         articles += general
-    for job in site_jobs:
+    for site, job in zip(GOOGLE_NEWS_SITES, site_jobs):
         res = job.result()
         if res is not None:
             worked = True
             articles += res
+            if site_ok is not None:
+                site_ok[site] = True
     factchecks = fc_job.result()
     if factchecks is not None:
         worked = True
@@ -426,7 +441,16 @@ def top_headlines(force=False, limit=TOP_HEADLINES):
         jobs = {o: pool.submit(fetch_feed, u, force) for o, u in HEADLINE_FEEDS.items()}
         per_outlet = {}
         for outlet, job in jobs.items():
-            entries = job.result() or []
+            entries = job.result()
+            if entries is None and outlet in FALLBACK_SITES:
+                # Feed refused: take the outlet's latest stories from Google News instead
+                found = google_news(f"site:{FALLBACK_SITES[outlet]} when:1d") or []
+                items = [dict(a, outlet=outlet) for a in found if len(a["title"]) >= 15]
+                items.sort(key=lambda a: a["date"] or OLDEST, reverse=True)
+                if items:
+                    per_outlet[outlet] = items
+                continue
+            entries = entries or []
             items = []
             for e in entries:
                 title = clean_text(e.get("title", ""))
@@ -498,9 +522,15 @@ def analyse(claim):
     with ThreadPoolExecutor(max_workers=2) as outer, \
             ThreadPoolExecutor(max_workers=24) as pool:
         direct_job = outer.submit(gather_direct_feeds, pool, status)
-        google_job = outer.submit(gather_google, pool, keywords, status)
+        site_ok = {}
+        google_job = outer.submit(gather_google, pool, keywords, status, site_ok)
         articles = direct_job.result()
         g_articles, factcheck_raw = google_job.result()
+    # An outlet whose own feed refused us still counts as searched if
+    # Google News search of its website worked
+    for outlet, site in FALLBACK_SITES.items():
+        if not status.get(outlet) and site_ok.get(site):
+            status[outlet] = True
     articles += g_articles
 
     if not any(status.values()):
