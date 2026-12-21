@@ -23,6 +23,7 @@ import datetime
 import difflib
 import functools
 import hashlib
+import ipaddress
 import threading
 from urllib.parse import quote, quote_plus
 from concurrent.futures import ThreadPoolExecutor
@@ -812,6 +813,141 @@ def api_poll_vote():
             poll["voters"].add(vid)
             poll[choice] += 1
         return jsonify(poll_json(today, poll))
+
+
+# ---------------------------------------------------------------------------
+# Local weather widget
+# Location comes from the visitor's IP address (approximate, usually the
+# nearest town or city), or from the phone's GPS if they tap "Use my location".
+# Weather comes from Open-Meteo. All three services are free and need no key.
+# ---------------------------------------------------------------------------
+
+_geo_cache = {}        # ip -> (time, place dict or None)
+_weather_cache = {}    # "lat,lon" -> (time, weather dict)
+_weather_lock = threading.Lock()
+GEO_CACHE_HOURS = 6
+WEATHER_CACHE_MINUTES = 15
+
+# WMO weather codes used by Open-Meteo -> (day emoji, night emoji, description)
+WEATHER_CODES = {
+    0: ("☀️", "🌙", "Clear sky"), 1: ("🌤️", "🌙", "Mainly clear"), 2: ("⛅", "☁️", "Partly cloudy"),
+    3: ("☁️", "☁️", "Overcast"), 45: ("🌫️", "🌫️", "Fog"), 48: ("🌫️", "🌫️", "Freezing fog"),
+    51: ("🌦️", "🌧️", "Light drizzle"), 53: ("🌦️", "🌧️", "Drizzle"), 55: ("🌧️", "🌧️", "Heavy drizzle"),
+    56: ("🌧️", "🌧️", "Freezing drizzle"), 57: ("🌧️", "🌧️", "Freezing drizzle"),
+    61: ("🌦️", "🌧️", "Light rain"), 63: ("🌧️", "🌧️", "Rain"), 65: ("🌧️", "🌧️", "Heavy rain"),
+    66: ("🌧️", "🌧️", "Freezing rain"), 67: ("🌧️", "🌧️", "Freezing rain"),
+    71: ("🌨️", "🌨️", "Light snow"), 73: ("🌨️", "🌨️", "Snow"), 75: ("❄️", "❄️", "Heavy snow"),
+    77: ("🌨️", "🌨️", "Snow grains"), 80: ("🌦️", "🌧️", "Light showers"), 81: ("🌧️", "🌧️", "Showers"),
+    82: ("⛈️", "⛈️", "Heavy showers"), 85: ("🌨️", "🌨️", "Snow showers"), 86: ("🌨️", "🌨️", "Snow showers"),
+    95: ("⛈️", "⛈️", "Thunderstorm"), 96: ("⛈️", "⛈️", "Thunderstorm with hail"),
+    99: ("⛈️", "⛈️", "Thunderstorm with hail"),
+}
+
+
+def visitor_ip():
+    """The visitor's public IP address (Render passes it in X-Forwarded-For)."""
+    raw = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+    try:
+        ip = ipaddress.ip_address(raw)
+        return None if (ip.is_private or ip.is_loopback) else str(ip)
+    except ValueError:
+        return None
+
+
+def _json(url):
+    resp = requests.get(url, headers=PLAIN_HEADERS, timeout=6)
+    resp.raise_for_status()
+    return resp.json()
+
+
+def locate_ip(ip):
+    """Approximate town and coordinates for an IP address. Tries two free services."""
+    now = time.time()
+    key = ip or "server"
+    with _weather_lock:
+        hit = _geo_cache.get(key)
+    if hit and now - hit[0] < GEO_CACHE_HOURS * 3600:
+        return hit[1]
+    place = None
+    try:
+        d = _json("https://ipwho.is/" + (ip or ""))
+        if d.get("success") and d.get("latitude") is not None:
+            place = {"name": d.get("city") or d.get("region") or d.get("country"),
+                     "lat": d["latitude"], "lon": d["longitude"]}
+    except Exception as err:
+        print(f"[weather] ipwho.is failed: {type(err).__name__}: {str(err)[:120]}", flush=True)
+    if not place:
+        try:
+            d = _json("https://freeipapi.com/api/json/" + (ip or ""))
+            if d.get("latitude") is not None:
+                place = {"name": d.get("cityName") or d.get("regionName") or d.get("countryName"),
+                         "lat": d["latitude"], "lon": d["longitude"]}
+        except Exception as err:
+            print(f"[weather] freeipapi.com failed: {type(err).__name__}: {str(err)[:120]}", flush=True)
+    with _weather_lock:
+        if len(_geo_cache) > 5000:
+            _geo_cache.clear()
+        _geo_cache[key] = (now, place)
+    return place
+
+
+def get_weather(lat, lon):
+    """Current conditions and today's high/low from Open-Meteo (cached for 15 minutes)."""
+    key = f"{lat:.2f},{lon:.2f}"
+    now = time.time()
+    with _weather_lock:
+        hit = _weather_cache.get(key)
+    if hit and now - hit[0] < WEATHER_CACHE_MINUTES * 60:
+        return hit[1]
+    d = _json(
+        "https://api.open-meteo.com/v1/forecast"
+        f"?latitude={lat:.4f}&longitude={lon:.4f}"
+        "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day"
+        "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+        "&wind_speed_unit=mph&timezone=auto&forecast_days=1"
+    )
+    cur, daily = d["current"], d.get("daily", {})
+    day_emoji, night_emoji, desc = WEATHER_CODES.get(int(cur.get("weather_code", -1)), ("🌡️", "🌡️", "—"))
+
+    def first(name):
+        vals = daily.get(name) or [None]
+        return None if vals[0] is None else round(vals[0])
+
+    weather = {
+        "temp": round(cur["temperature_2m"]),
+        "feels": round(cur["apparent_temperature"]) if cur.get("apparent_temperature") is not None else None,
+        "emoji": day_emoji if cur.get("is_day", 1) else night_emoji,
+        "desc": desc,
+        "wind": round(cur["wind_speed_10m"]) if cur.get("wind_speed_10m") is not None else None,
+        "high": first("temperature_2m_max"),
+        "low": first("temperature_2m_min"),
+        "rain": first("precipitation_probability_max"),
+    }
+    with _weather_lock:
+        if len(_weather_cache) > 2000:
+            _weather_cache.clear()
+        _weather_cache[key] = (now, weather)
+    return weather
+
+
+@app.route("/api/weather")
+def api_weather():
+    try:
+        lat = request.args.get("lat", type=float)
+        lon = request.args.get("lon", type=float)
+        if lat is not None and lon is not None and -90 <= lat <= 90 and -180 <= lon <= 180:
+            place = {"name": None, "lat": lat, "lon": lon}
+            precise = True
+        else:
+            place = locate_ip(visitor_ip())
+            precise = False
+        if not place:
+            return jsonify({"error": "Couldn't work out your location."}), 503
+        weather = get_weather(place["lat"], place["lon"])
+    except Exception as err:
+        print(f"[weather] failed: {type(err).__name__}: {str(err)[:150]}", flush=True)
+        return jsonify({"error": "Weather is unavailable right now."}), 503
+    return jsonify(dict(weather, place=place["name"], precise=precise))
 
 
 # The manifest and service worker are served from the site root so the

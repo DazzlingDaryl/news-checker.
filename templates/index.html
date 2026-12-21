@@ -111,6 +111,14 @@
     .streak { margin-left: auto; background: #2a1d12; color: #ffb35c; border: 1px solid #5a3a1a;
       font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 20px; white-space: nowrap; }
 
+    .weather { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+    .weather .w-emoji { font-size: 34px; line-height: 1; }
+    .weather .w-main { flex: 1; min-width: 0; }
+    .weather .w-top { font-size: 15px; }
+    .weather .w-top b { font-size: 20px; margin-right: 6px; }
+    .weather .w-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+    .weather .w-sub span { white-space: nowrap; }
+
     .poll h2 { font-size: 15px; margin: 0; flex: 1; }
     .poll .q { margin: 8px 2px 10px; font-size: 15px; }
     .poll .q small { display: block; color: var(--faint); font-size: 12px; margin-top: 2px; }
@@ -140,6 +148,15 @@
     <span class="streak" id="streak" hidden></span>
     <span class="sub" style="width:100%">BBC, Reuters, AP, Guardian, Sky, GB News, Telegraph &amp; more</span>
   </header>
+
+  <section class="panel weather" id="weather" hidden aria-live="polite">
+    <span class="w-emoji" id="w-emoji"></span>
+    <div class="w-main">
+      <div class="w-top"><b id="w-temp"></b><span id="w-desc"></span></div>
+      <div class="w-sub" id="w-sub"></div>
+    </div>
+    <button id="w-locate" class="secondary small" title="Use my exact location" aria-label="Use my exact location">📍</button>
+  </section>
 
   <section class="panel poll" id="poll" hidden>
     <div class="bar">
@@ -450,6 +467,52 @@ async function vote(choice) {
   }
 }
 
+// ---- Local weather ----
+function showWeather(w) {
+  $("w-emoji").textContent = w.emoji;
+  $("w-temp").textContent = w.temp + "°C";
+  $("w-desc").textContent = w.desc + (w.feels != null && w.feels !== w.temp ? ` · feels ${w.feels}°` : "");
+  const place = w.precise ? "📍 Your location" : (w.place ? w.place + " (approx.)" : "Near you (approx.)");
+  const bits = [place];
+  if (w.high != null && w.low != null) bits.push(`H ${w.high}° L ${w.low}°`);
+  if (w.rain != null) bits.push(`☔ ${w.rain}%`);
+  if (w.wind != null) bits.push(`💨 ${w.wind} mph`);
+  $("w-sub").replaceChildren(...bits.flatMap((b, i) => (i ? [" · ", el("span", { text: b })] : [el("span", { text: b })])));
+  $("w-locate").hidden = !!w.precise;
+  $("weather").hidden = false;
+}
+async function loadWeather(coords) {
+  try {
+    const q = coords ? `?lat=${coords.latitude.toFixed(3)}&lon=${coords.longitude.toFixed(3)}` : "";
+    const res = await fetch("/api/weather" + q);
+    if (!res.ok) throw new Error("unavailable");
+    showWeather(await res.json());
+    return true;
+  } catch (e) { return false; }
+}
+function usePreciseLocation(quiet) {
+  if (!navigator.geolocation) { if (!quiet) toast("Location isn't available on this device"); return loadWeather(); }
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      try { localStorage.setItem("nc-weather-precise", "1"); } catch (e) {}
+      if (await loadWeather(pos.coords)) { if (!quiet) toast("Weather updated for your location"); }
+      else if (!quiet) toast("Couldn't load the weather");
+    },
+    () => {
+      try { localStorage.removeItem("nc-weather-precise"); } catch (e) {}
+      if (!quiet) toast("Location permission wasn't given");
+      loadWeather();
+    },
+    { timeout: 8000, maximumAge: 30 * 60 * 1000 }
+  );
+}
+function startWeather() {
+  let precise = false;
+  try { precise = localStorage.getItem("nc-weather-precise") === "1"; } catch (e) {}
+  loadWeather();                        // quick approximate weather first
+  if (precise) usePreciseLocation(true);
+}
+
 // ---- Wire up ----
 $("check").addEventListener("click", runCheck);
 $("clear").addEventListener("click", () => {
@@ -476,6 +539,8 @@ $("poll-check").addEventListener("click", () => {
 });
 
 updateStreak();
+startWeather();
+$("w-locate").addEventListener("click", () => usePreciseLocation(false));
 loadHeadlines(false);
 loadPoll();
 
