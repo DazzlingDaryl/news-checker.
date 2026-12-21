@@ -7,8 +7,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#111418",
-  "theme_color": "#111418",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
   "lang": "en-GB",
   "categories": ["news", "utilities"],
   "icons": [
