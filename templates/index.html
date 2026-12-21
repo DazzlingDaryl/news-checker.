@@ -539,14 +539,79 @@ function showWeather(w) {
   $("w-locate").hidden = !!w.precise;
   $("weather").hidden = false;
 }
-async function loadWeather(coords) {
+// The phone fetches its own location and weather directly, so it uses its own
+// free allowance (Render's shared addresses keep getting rate-limited).
+// The server's /api/weather is the backup. Results are kept for 15 minutes.
+const WMO = {
+  0: ["☀️", "🌙", "Clear sky"], 1: ["🌤️", "🌙", "Mainly clear"], 2: ["⛅", "☁️", "Partly cloudy"],
+  3: ["☁️", "☁️", "Overcast"], 45: ["🌫️", "🌫️", "Fog"], 48: ["🌫️", "🌫️", "Freezing fog"],
+  51: ["🌦️", "🌧️", "Light drizzle"], 53: ["🌦️", "🌧️", "Drizzle"], 55: ["🌧️", "🌧️", "Heavy drizzle"],
+  56: ["🌧️", "🌧️", "Freezing drizzle"], 57: ["🌧️", "🌧️", "Freezing drizzle"],
+  61: ["🌦️", "🌧️", "Light rain"], 63: ["🌧️", "🌧️", "Rain"], 65: ["🌧️", "🌧️", "Heavy rain"],
+  66: ["🌧️", "🌧️", "Freezing rain"], 67: ["🌧️", "🌧️", "Freezing rain"],
+  71: ["🌨️", "🌨️", "Light snow"], 73: ["🌨️", "🌨️", "Snow"], 75: ["❄️", "❄️", "Heavy snow"],
+  77: ["🌨️", "🌨️", "Snow grains"], 80: ["🌦️", "🌧️", "Light showers"], 81: ["🌧️", "🌧️", "Showers"],
+  82: ["⛈️", "⛈️", "Heavy showers"], 85: ["🌨️", "🌨️", "Snow showers"], 86: ["🌨️", "🌨️", "Snow showers"],
+  95: ["⛈️", "⛈️", "Thunderstorm"], 96: ["⛈️", "⛈️", "Thunderstorm with hail"], 99: ["⛈️", "⛈️", "Thunderstorm with hail"],
+};
+async function getJSON(url, ms = 6000) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
   try {
-    const q = coords ? `?lat=${coords.latitude.toFixed(3)}&lon=${coords.longitude.toFixed(3)}` : "";
-    const res = await fetch("/api/weather" + q);
-    if (!res.ok) throw new Error("unavailable");
-    showWeather(await res.json());
-    return true;
-  } catch (e) { return false; }
+    const res = await fetch(url, { signal: ctl.signal });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return await res.json();
+  } finally { clearTimeout(t); }
+}
+async function locateMe() {
+  try {
+    const d = await getJSON("https://ipwho.is/");
+    if (d.success && d.latitude != null) return { name: d.city || d.region || d.country, lat: d.latitude, lon: d.longitude };
+  } catch (e) {}
+  try {
+    const d = await getJSON("https://freeipapi.com/api/json");
+    if (d.latitude != null) return { name: d.cityName || d.regionName || d.countryName, lat: d.latitude, lon: d.longitude };
+  } catch (e) {}
+  return null;
+}
+async function weatherAt(lat, lon) {
+  const d = await getJSON("https://api.open-meteo.com/v1/forecast" +
+    `?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}` +
+    "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day" +
+    "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+    "&wind_speed_unit=mph&timezone=auto&forecast_days=1");
+  const c = d.current, day = d.daily || {};
+  const code = WMO[c.weather_code] || ["🌡️", "🌡️", "—"];
+  const first = (k) => (day[k] && day[k][0] != null ? Math.round(day[k][0]) : null);
+  return {
+    temp: Math.round(c.temperature_2m),
+    feels: c.apparent_temperature != null ? Math.round(c.apparent_temperature) : null,
+    emoji: c.is_day === 0 ? code[1] : code[0], desc: code[2],
+    wind: c.wind_speed_10m != null ? Math.round(c.wind_speed_10m) : null,
+    high: first("temperature_2m_max"), low: first("temperature_2m_min"), rain: first("precipitation_probability_max"),
+  };
+}
+async function loadWeather(coords) {
+  const key = coords ? "nc-wx-precise" : "nc-wx-approx";
+  try {                                      // recent reading on this phone?
+    const saved = JSON.parse(localStorage.getItem(key) || "null");
+    if (saved && Date.now() - saved.at < 15 * 60 * 1000) { showWeather(saved.w); return true; }
+  } catch (e) {}
+  let w = null;
+  try {                                      // 1) straight from the phone
+    const place = coords ? { name: null, lat: coords.latitude, lon: coords.longitude } : await locateMe();
+    if (place) w = Object.assign(await weatherAt(place.lat, place.lon), { place: place.name, precise: !!coords });
+  } catch (e) {}
+  if (!w) {                                  // 2) backup: ask our server
+    try {
+      const q = coords ? `?lat=${coords.latitude.toFixed(3)}&lon=${coords.longitude.toFixed(3)}` : "";
+      const res = await fetch("/api/weather" + q);
+      if (res.ok) w = await res.json();
+    } catch (e) {}
+  }
+  if (!w) return false;
+  try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), w })); } catch (e) {}
+  showWeather(w);
+  return true;
 }
 function usePreciseLocation(quiet) {
   if (!navigator.geolocation) { if (!quiet) toast("Location isn't available on this device"); return loadWeather(); }

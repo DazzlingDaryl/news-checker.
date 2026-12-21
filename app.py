@@ -1050,13 +1050,27 @@ def get_weather(lat, lon):
         hit = _weather_cache.get(key)
     if hit and now - hit[0] < WEATHER_CACHE_MINUTES * 60:
         return hit[1]
-    d = _json(
+    try:
+        d = _fetch_open_meteo(lat, lon)
+    except Exception:
+        # Open-Meteo often rate-limits Render's shared addresses: reuse an older reading if we have one
+        if hit and now - hit[0] < 3 * 3600:
+            return hit[1]
+        raise
+    return _store_weather(key, now, d)
+
+
+def _fetch_open_meteo(lat, lon):
+    return _json(
         "https://api.open-meteo.com/v1/forecast"
         f"?latitude={lat:.4f}&longitude={lon:.4f}"
         "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day"
         "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
         "&wind_speed_unit=mph&timezone=auto&forecast_days=1"
     )
+
+
+def _store_weather(key, now, d):
     cur, daily = d["current"], d.get("daily", {})
     day_emoji, night_emoji, desc = WEATHER_CODES.get(int(cur.get("weather_code", -1)), ("🌡️", "🌡️", "—"))
 
