@@ -800,6 +800,11 @@ def service_worker():
     return resp
 
 
+@app.route("/favicon.ico")
+def favicon():
+    return send_from_directory(STATIC_DIR, "icon-192.png", mimetype="image/png")
+
+
 @app.route("/healthz")
 def healthz():
     return "ok"

@@ -27,6 +27,7 @@
       --radius: 14px;
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     html, body { margin: 0; background: var(--bg); color: var(--text); }
     body {
       font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -34,7 +35,7 @@
       -webkit-text-size-adjust: 100%;
     }
     main { max-width: 860px; margin: 0 auto; padding: 14px 14px 40px; }
-    header { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 4px 2px 12px; }
+    header { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; margin: 4px 2px 12px; }
     h1 { font-size: 22px; margin: 0; }
     .sub { color: var(--muted); font-size: 13px; }
 
@@ -107,6 +108,26 @@
     .card p { margin: 6px 0 8px; font-size: 15px; }
     .card a.btn { background: var(--blue); font-size: 14px; padding: 6px 12px; min-height: 34px; border-radius: 8px; }
     .reminder { color: var(--faint); font-size: 13px; margin: 14px 2px; }
+    .streak { margin-left: auto; background: #2a1d12; color: #ffb35c; border: 1px solid #5a3a1a;
+      font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 20px; white-space: nowrap; }
+
+    .poll h2 { font-size: 15px; margin: 0; flex: 1; }
+    .poll .q { margin: 8px 2px 10px; font-size: 15px; }
+    .poll .q small { display: block; color: var(--faint); font-size: 12px; margin-top: 2px; }
+    .poll .choices button { flex: 1 1 0; font-weight: 600; }
+    .real { background: var(--well); } .real:not(:disabled):hover { background: #26914a; }
+    .hype { background: #9c4a1a; } .hype:not(:disabled):hover { background: #b65a22; }
+    .pct { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; margin: 0 2px 6px; }
+    .pct .r { color: #4cc47a; } .pct .o { color: #e0884a; }
+    .meter { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: #2a2f37; }
+    .meter div { transition: width .5s; }
+    .meter .r { background: var(--well); } .meter .o { background: #9c4a1a; }
+    .poll .foot { color: var(--muted); font-size: 13px; margin: 6px 2px 0; }
+
+    .share-row { margin: 0 2px 12px; }
+    .wa { background: #1f8f4e; font-size: 14px; padding: 8px 14px; min-height: 38px; }
+    .wa:hover { background: #24a55a; }
+
     #toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
       background: #2c323b; color: #fff; padding: 8px 14px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
     #toast.show { opacity: 1; }
@@ -116,8 +137,26 @@
 <main>
   <header>
     <h1>News Checker</h1>
-    <span class="sub">BBC, Reuters, AP, Guardian, Sky, GB News, Telegraph &amp; more</span>
+    <span class="streak" id="streak" hidden></span>
+    <span class="sub" style="width:100%">BBC, Reuters, AP, Guardian, Sky, GB News, Telegraph &amp; more</span>
   </header>
+
+  <section class="panel poll" id="poll" hidden>
+    <div class="bar">
+      <h2>🗳️ Real or Overhyped?</h2>
+      <button id="poll-check" class="secondary small">Check it</button>
+    </div>
+    <p class="q" id="poll-q"></p>
+    <div class="row choices" id="poll-choices" style="margin-top:0">
+      <button class="real" data-choice="real">👍 Real</button>
+      <button class="hype" data-choice="overhyped">📢 Overhyped</button>
+    </div>
+    <div id="poll-results" hidden>
+      <div class="pct"><span class="r" id="poll-rt"></span><span class="o" id="poll-ot"></span></div>
+      <div class="meter"><div class="r" id="poll-r"></div><div class="o" id="poll-o"></div></div>
+      <p class="foot" id="poll-foot"></p>
+    </div>
+  </section>
 
   <section class="panel">
     <label for="claim" class="sub" style="display:block;margin:0 2px 6px">Paste a headline, claim or snippet</label>
@@ -154,6 +193,9 @@
     <ul id="reasons"></ul>
   </section>
   <p id="notfound" hidden></p>
+  <div class="share-row" id="share" hidden>
+    <button id="whatsapp" class="wa">💬 Copy Result for WhatsApp</button>
+  </div>
 
   <section id="results">
     <p class="muted">Paste a headline above and tap Check Headline, or tap one of today's headlines.</p>
@@ -223,7 +265,7 @@ function setVideos(enabled) {
   document.querySelectorAll(".video").forEach((b) => (b.disabled = !enabled));
 }
 function hideBanner() {
-  $("banner").className = ""; $("notfound").hidden = true; last = null; setVideos(false);
+  $("banner").className = ""; $("notfound").hidden = true; $("share").hidden = true; last = null; setVideos(false);
 }
 
 async function runCheck() {
@@ -268,10 +310,15 @@ function render(r) {
   $("notfound").textContent = r.not_found.length ? "Not found yet in: " + r.not_found.join(", ")
                                                  : "Found in every trusted outlet searched.";
   $("notfound").hidden = false;
+  $("share").hidden = false;
   setVideos(true);
 
-  const out = [el("p", { class: "muted", text: "Key words used: " + r.keywords.join(", ") }),
-               el("h3", { text: "Matching headlines" })];
+  const out = [];
+  if (r.ai_summary) out.push(el("div", { class: "card" },
+    el("div", { class: "meta" }, el("b", { text: "✨ AI Summary" }), el("span", { class: "badge b-fact", text: "Gemini" })),
+    el("p", { text: r.ai_summary })));
+  out.push(el("p", { class: "muted", text: "Key words used: " + r.keywords.join(", ") }),
+           el("h3", { text: "Matching headlines" }));
   if (!r.matches.length) out.push(el("p", { class: "muted", text: "No matching headlines found." }));
   r.matches.forEach((a) => out.push(card(a)));
   if (r.fact_checks.length) {
@@ -297,14 +344,110 @@ async function copySummary() {
   } else lines.push("Matching coverage: none found");
   if (last.not_found.length) lines.push("", "Not found yet in: " + last.not_found.join(", "));
   const text = lines.join("\n");
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch (e) {               // fallback for older browsers
+  await copyText(text);
+  $("copy").textContent = "Copied ✓"; toast("Summary copied");
+  setTimeout(() => ($("copy").textContent = "Copy Summary"), 1500);
+}
+
+// ---- Copy Result for WhatsApp ----
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) {               // fallback for older browsers
     const t = el("textarea"); t.value = text; document.body.append(t); t.select();
     document.execCommand("copy"); t.remove();
   }
-  $("copy").textContent = "Copied ✓"; toast("Summary copied");
-  setTimeout(() => ($("copy").textContent = "Copy Summary"), 1500);
+}
+function copyForWhatsApp() {
+  if (!last) return;
+  const strength = { well: "STRONG MATCH", partial: "PARTIAL MATCH", unverified: "NO MATCH FOUND" }[last.level];
+  const strong = last.matches.filter((a) => a.trusted && a.strength === "Strong match").map((a) => a.outlet);
+  const detail = strong.length ? ` (${[...new Set(strong)].slice(0, 3).join(", ")})` : "";
+  const text = `Checked on UK News Checker: "${last.claim}" — ${strength}${detail}. ` +
+               `Check it yourself: ${location.origin}`;
+  copyText(text).then(() => toast("Copied!"));
+}
+
+// ---- Daily streak (stored only in this browser) ----
+function localDay(offset = 0) {
+  const d = new Date(); d.setDate(d.getDate() + offset);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function updateStreak() {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem("nc-streak") || "{}"); } catch (e) {}
+  const today = localDay(), yesterday = localDay(-1);
+  if (s.last === today) {
+    // already counted today
+  } else if (s.last === yesterday) {
+    s = { last: today, count: (s.count || 0) + 1 };
+  } else {
+    s = { last: today, count: 1 };       // first visit, or missed a day
+  }
+  try { localStorage.setItem("nc-streak", JSON.stringify(s)); } catch (e) {}
+  const badge = $("streak");
+  badge.textContent = `🔥 ${s.count}-day streak`;
+  badge.title = s.count > 1 ? "Visits on consecutive days" : "Come back tomorrow to build a streak";
+  badge.hidden = false;
+}
+
+// ---- Daily "Real or Overhyped?" poll ----
+let poll = null;
+function clientId() {
+  let id = null;
+  try { id = localStorage.getItem("nc-client"); } catch (e) {}
+  if (!id) {
+    id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now());
+    try { localStorage.setItem("nc-client", id); } catch (e) {}
+  }
+  return id;
+}
+function myVote(date) {
+  try { return localStorage.getItem("nc-vote-" + date); } catch (e) { return null; }
+}
+function showPoll(p) {
+  poll = p;
+  $("poll-q").replaceChildren(document.createTextNode(p.headline), el("small", { text: "Today's top story · " + p.outlet }));
+  const voted = myVote(p.date);
+  $("poll-choices").hidden = !!voted;
+  $("poll-results").hidden = !voted;
+  if (voted) {
+    const total = Math.max(p.total, 1);
+    const r = Math.round((p.real / total) * 100), o = p.total ? 100 - r : 0;
+    $("poll-r").style.width = (p.total ? r : 50) + "%";
+    $("poll-o").style.width = (p.total ? o : 50) + "%";
+    $("poll-rt").textContent = `👍 Real ${p.total ? r : 0}%`;
+    $("poll-ot").textContent = `${p.total ? o : 0}% Overhyped 📢`;
+    const you = voted === "real" ? "Real" : "Overhyped";
+    $("poll-foot").textContent = `You voted ${you} · ${p.total} vote${p.total === 1 ? "" : "s"} today · new poll tomorrow`;
+  }
+  $("poll").hidden = false;
+}
+async function loadPoll() {
+  try {
+    const res = await fetch("/api/poll");
+    if (!res.ok) return;                     // no poll right now: keep the card hidden
+    showPoll(await res.json());
+  } catch (e) {}
+}
+async function vote(choice) {
+  if (!poll || myVote(poll.date)) return;
+  document.querySelectorAll("#poll-choices button").forEach((b) => (b.disabled = true));
+  try {
+    const res = await fetch("/api/poll/vote", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ choice, date: poll.date, client: clientId() }),
+    });
+    const data = await res.json();
+    if (res.status === 409) { showPoll(data); toast("A new poll has started"); return; }
+    if (!res.ok) throw new Error(data.error);
+    try { localStorage.setItem("nc-vote-" + data.date, choice); } catch (e) {}
+    showPoll(data);
+    toast("Vote counted");
+  } catch (e) {
+    toast("Couldn't send your vote. Try again.");
+  } finally {
+    document.querySelectorAll("#poll-choices button").forEach((b) => (b.disabled = false));
+  }
 }
 
 // ---- Wire up ----
@@ -324,7 +467,17 @@ $("toggle").addEventListener("click", () => toggleHeadlines());
 document.querySelectorAll(".video").forEach((b) =>
   b.addEventListener("click", () => { if (last) window.open(last.videos[b.dataset.key], "_blank", "noopener"); }));
 
+$("whatsapp").addEventListener("click", copyForWhatsApp);
+document.querySelectorAll("#poll-choices button").forEach((b) =>
+  b.addEventListener("click", () => vote(b.dataset.choice)));
+$("poll-check").addEventListener("click", () => {
+  if (!poll || busy) return;
+  $("claim").value = poll.headline; runCheck();
+});
+
+updateStreak();
 loadHeadlines(false);
+loadPoll();
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {}));
