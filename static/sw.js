@@ -2,12 +2,13 @@
 // Saves the app's page and icons so it installs cleanly and still opens
 // without a connection. News checks always go to the live server.
 
-const CACHE = "news-checker-v9";
+const CACHE = "news-checker-v10";
 const SHELL = [
   "/",
   "/manifest.json",
   "/static/icon-192.png",
   "/static/icon-512.png",
+  "/static/icon-maskable-512.png",
   "/static/apple-touch-icon.png"
 ];
 

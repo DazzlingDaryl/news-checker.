@@ -1,19 +1,28 @@
 {
   "id": "/",
-  "name": "News Checker",
+  "name": "UK News Checker",
   "short_name": "News Checker",
-  "description": "Cross-check a headline against BBC, Reuters, AP, The Guardian, Sky News, GB News, The Telegraph and more.",
+  "description": "Is that headline real? Cross-check it against BBC, Reuters, AP, The Guardian, Sky News, GB News, The Telegraph and more.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
   "lang": "en-GB",
+  "dir": "ltr",
   "categories": ["news", "utilities"],
+  "prefer_related_applications": false,
   "icons": [
     { "src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/static/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "/static/screenshots/screen-1.png", "sizes": "1080x1920", "type": "image/png", "form_factor": "narrow", "label": "Check any headline in seconds" },
+    { "src": "/static/screenshots/screen-2.png", "sizes": "1080x1920", "type": "image/png", "form_factor": "narrow", "label": "See what the UK is talking about" },
+    { "src": "/static/screenshots/screen-3.png", "sizes": "1080x1920", "type": "image/png", "form_factor": "narrow", "label": "Know which outlets back the story" },
+    { "src": "/static/screenshots/screen-4.png", "sizes": "1080x1920", "type": "image/png", "form_factor": "narrow", "label": "Share the verdict in one tap" }
   ]
 }

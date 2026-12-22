@@ -1156,6 +1156,17 @@ def favicon():
     return send_from_directory(STATIC_DIR, "icon-192.png", mimetype="image/png")
 
 
+@app.route("/.well-known/assetlinks.json")
+def assetlinks():
+    """Proves to Android that the Play app and this website belong together, so the
+    app opens full-screen without a browser address bar. PWABuilder gives you this
+    file when it builds the .aab: save it as static/assetlinks.json."""
+    path = os.path.join(STATIC_DIR, "assetlinks.json")
+    if not os.path.exists(path):
+        return jsonify([]), 404
+    return send_from_directory(STATIC_DIR, "assetlinks.json", mimetype="application/json")
+
+
 @app.route("/healthz")
 def healthz():
     return "ok"

@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>News Checker</title>
+  <title>UK News Checker</title>
   <meta name="description" content="Cross-check a headline against BBC, Reuters, AP, The Guardian, Sky News, GB News, The Telegraph and more.">
   <meta name="theme-color" content="#ffffff">
   <meta name="color-scheme" content="light">
 
   <!-- PWA / Add to Home Screen -->
   <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" sizes="512x512" href="/static/icon-512.png">
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -180,6 +181,12 @@
       background: #2c323b; color: #fff; padding: 8px 14px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
     #toast.show { opacity: 1; }
   </style>
+  <script>
+    // Register the service worker as early as possible (needed for install / PWABuilder)
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {});
+    }
+  </script>
 </head>
 <body>
 <main>
