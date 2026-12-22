@@ -530,7 +530,7 @@ function showWeather(w) {
   $("w-emoji").textContent = w.emoji;
   $("w-temp").textContent = w.temp + "°C";
   $("w-desc").textContent = w.desc + (w.feels != null && w.feels !== w.temp ? ` · feels ${w.feels}°` : "");
-  const place = w.precise ? "📍 Your location" : (w.place ? w.place + " (approx.)" : "Near you (approx.)");
+  const place = w.precise ? "📍 Your area" : (w.place ? w.place + " (approx.)" : "Near you (approx.)");
   const bits = [place];
   if (w.high != null && w.low != null) bits.push(`H ${w.high}° L ${w.low}°`);
   if (w.rain != null) bits.push(`☔ ${w.rain}%`);
@@ -618,7 +618,10 @@ function usePreciseLocation(quiet) {
   navigator.geolocation.getCurrentPosition(
     async (pos) => {
       try { localStorage.setItem("nc-weather-precise", "1"); } catch (e) {}
-      if (await loadWeather(pos.coords)) { if (!quiet) toast("Weather updated for your location"); }
+      // Blur to 1 decimal place (~10 km) before the location is used anywhere
+      const area = { latitude: Math.round(pos.coords.latitude * 10) / 10,
+                     longitude: Math.round(pos.coords.longitude * 10) / 10 };
+      if (await loadWeather(area)) { if (!quiet) toast("Weather updated for your area"); }
       else if (!quiet) toast("Couldn't load the weather");
     },
     () => {

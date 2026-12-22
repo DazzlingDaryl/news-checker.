@@ -35,7 +35,11 @@ import feedparser
 from flask import Flask, jsonify, render_template, request, send_from_directory
 try:
     from google import genai
-    gemini_client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY")) if os.environ.get("GEMINI_API_KEY") else None
+    # Gemini's terms only allow apps used in the UK/EEA/Switzerland on the PAID tier,
+    # so the AI summary stays off until billing is on and GEMINI_PAID=true is set on Render.
+    _gemini_paid = os.environ.get("GEMINI_PAID", "").strip().lower() in ("1", "true", "yes")
+    gemini_client = (genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
+                     if os.environ.get("GEMINI_API_KEY") and _gemini_paid else None)
 except Exception:
    gemini_client = None
 def ask_gemini(claim, matches):
@@ -60,6 +64,20 @@ def ask_gemini(claim, matches):
         return resp.text.strip()
     except Exception:
         return None  
+
+def safe_error(err):
+    """Describe an error WITHOUT any URL, so logs never contain visitors' IP
+    addresses, locations or search words."""
+    resp = getattr(err, "response", None)
+    if resp is not None and getattr(resp, "status_code", None):
+        return f"HTTP {resp.status_code}"
+    return type(err).__name__
+
+
+def safe_url(url):
+    """A URL without its query string (which can hold search words or coordinates)."""
+    return url.split("?", 1)[0]
+
 
 UTC = datetime.timezone.utc
 OLDEST = datetime.datetime.min.replace(tzinfo=UTC)
@@ -335,12 +353,12 @@ def fetch_feed(url, force=False):
         try:
             resp = requests.get(url, headers=headers, timeout=TIMEOUT)
             if resp.status_code in (401, 403, 406, 429) and headers is HEADERS:
-                print(f"[feed] {url} refused with HTTP {resp.status_code}; retrying with plain identity", flush=True)
+                print(f"[feed] {safe_url(url)} refused with HTTP {resp.status_code}; retrying with plain identity", flush=True)
                 continue
             resp.raise_for_status()
             entries = feedparser.parse(resp.content).entries
         except Exception as err:
-            print(f"[feed] {url} failed: {type(err).__name__}: {str(err)[:150]}", flush=True)
+            print(f"[feed] {safe_url(url)} failed: {safe_error(err)}", flush=True)
         break
     if entries is not None:
         with _cache_lock:
@@ -723,7 +741,7 @@ def google_trends():
             root = ET.fromstring(resp.content)
             break
         except Exception as err:
-            print(f"[trending] Google Trends failed: {type(err).__name__}: {str(err)[:150]}", flush=True)
+            print(f"[trending] Google Trends failed: {safe_error(err)}", flush=True)
             return None
     else:
         return None
@@ -825,7 +843,7 @@ def api_trending():
     try:
         return jsonify(trending_topics(force=request.args.get("refresh") == "1"))
     except Exception as err:
-        print(f"[trending] failed: {type(err).__name__}: {str(err)[:150]}", flush=True)
+        print(f"[trending] failed: {safe_error(err)}", flush=True)
         return jsonify({"source": "", "topics": []}), 503
 
 
@@ -1026,7 +1044,7 @@ def locate_ip(ip):
             place = {"name": d.get("city") or d.get("region") or d.get("country"),
                      "lat": d["latitude"], "lon": d["longitude"]}
     except Exception as err:
-        print(f"[weather] ipwho.is failed: {type(err).__name__}: {str(err)[:120]}", flush=True)
+        print(f"[weather] ipwho.is failed: {safe_error(err)}", flush=True)
     if not place:
         try:
             d = _json("https://freeipapi.com/api/json/" + (ip or ""))
@@ -1034,7 +1052,7 @@ def locate_ip(ip):
                 place = {"name": d.get("cityName") or d.get("regionName") or d.get("countryName"),
                          "lat": d["latitude"], "lon": d["longitude"]}
         except Exception as err:
-            print(f"[weather] freeipapi.com failed: {type(err).__name__}: {str(err)[:120]}", flush=True)
+            print(f"[weather] freeipapi.com failed: {safe_error(err)}", flush=True)
     with _weather_lock:
         if len(_geo_cache) > 5000:
             _geo_cache.clear()
@@ -1100,6 +1118,8 @@ def api_weather():
     try:
         lat = request.args.get("lat", type=float)
         lon = request.args.get("lon", type=float)
+        if lat is not None and lon is not None:     # blur to ~10 km (1 decimal place)
+            lat, lon = round(lat, 1), round(lon, 1)
         if lat is not None and lon is not None and -90 <= lat <= 90 and -180 <= lon <= 180:
             place = {"name": None, "lat": lat, "lon": lon}
             precise = True
@@ -1110,7 +1130,7 @@ def api_weather():
             return jsonify({"error": "Couldn't work out your location."}), 503
         weather = get_weather(place["lat"], place["lon"])
     except Exception as err:
-        print(f"[weather] failed: {type(err).__name__}: {str(err)[:150]}", flush=True)
+        print(f"[weather] failed: {safe_error(err)}", flush=True)
         return jsonify({"error": "Weather is unavailable right now."}), 503
     return jsonify(dict(weather, place=place["name"], precise=precise))
 
