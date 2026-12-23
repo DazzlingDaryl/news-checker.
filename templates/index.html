@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en-GB" class="light">
+<html lang="en-GB" class="light{% if xmas %} xmas{% endif %}" data-xmas-until="{{ xmas_until }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -177,6 +177,29 @@
     html.light #toast { background: #241d33; }
     html.light #banner, html.light #banner h2 { color: #fff; }
 
+    /* ---- Christmas theme (until after New Year; switches itself off) ---- */
+    .xmas-only { display: none; }
+    html.xmas .xmas-only { display: initial; }
+    html.light.xmas {
+      --panel: #f5faf6; --line: #d9eadf; --card-hover: #eef7f1;
+      --grey: #e4f1e8; --grey-hover: #d4e9da;
+      --accent: #b3122d; --blue: #b3122d; --blue-hover: #9a0f26;
+      --grad: linear-gradient(105deg, #c8102e 0%, #a0122a 38%, #0f6b3a 100%);
+    }
+    html.xmas header { position: relative; overflow: hidden; box-shadow: inset 0 -3px 0 #e8c25a; }
+    html.xmas header::after {          /* a few twinkling lights along the top */
+      content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 8px; pointer-events: none;
+      background: radial-gradient(circle, #ffd76a 0 3px, transparent 4px) 0 0 / 34px 8px repeat-x,
+                  radial-gradient(circle, #8fe3a8 0 3px, transparent 4px) 17px 0 / 34px 8px repeat-x;
+      opacity: .85; animation: twinkle 2.4s ease-in-out infinite alternate;
+    }
+    @keyframes twinkle { from { opacity: .45; } to { opacity: .95; } }
+    html.xmas .xmas-greeting { display: block; width: 100%; color: #ffe9a8; font-size: 13px; font-weight: 600; margin-top: 2px; }
+    html.xmas .chip small { color: #0f6b3a; }
+    html.xmas .headline .src { color: #b3122d; }
+    html.xmas #snow { display: block; position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; }
+    @media (prefers-reduced-motion: reduce) { html.xmas header::after { animation: none; } html.xmas #snow { display: none; } }
+
     #toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
       background: #2c323b; color: #fff; padding: 8px 14px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
     #toast.show { opacity: 1; }
@@ -191,10 +214,12 @@
 <body>
 <main>
   <header>
-    <h1>News Checker</h1>
+    <h1><span class="xmas-only" aria-hidden="true">🎄 </span>News Checker</h1>
     <span class="streak" id="streak" hidden></span>
     <span class="sub" style="width:100%">BBC, Reuters, AP, Guardian, Sky, GB News, Telegraph &amp; more</span>
+    <span class="xmas-greeting xmas-only" id="xmas-greeting">Merry Christmas from News Checker ✨</span>
   </header>
+  <canvas id="snow" class="xmas-only" aria-hidden="true"></canvas>
 
   <section class="panel weather" id="weather" hidden aria-live="polite">
     <span class="w-emoji" id="w-emoji"></span>
@@ -712,6 +737,47 @@ try {
   const saved = JSON.parse(sessionStorage.getItem("nc-last") || "null");
   if (saved && Date.now() - saved.at < 2 * 60 * 60 * 1000) { $("claim").value = saved.r.claim; render(saved.r, true); }
 } catch (e) {}
+
+// ---- Christmas theme: greeting, gentle snowfall, and automatic switch-off ----
+(function () {
+  const h = document.documentElement;
+  if (!h.classList.contains("xmas")) return;
+  const until = Date.parse(h.dataset.xmasUntil || "");
+  const off = () => h.classList.remove("xmas");
+  if (!(until > Date.now())) return off();
+  setTimeout(off, Math.min(until - Date.now(), 2147483000));
+  const d = new Date();
+  if (d.getMonth() === 11 && d.getDate() >= 27 || d.getMonth() === 0) {
+    $("xmas-greeting").textContent = "Happy New Year from News Checker 🎆";
+  }
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const c = $("snow"), ctx = c.getContext("2d");
+  let flakes = [], w = 0, ht = 0, running = true;
+  function size() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = innerWidth; ht = innerHeight; c.width = w * dpr; c.height = ht * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const n = Math.round(Math.min(45, w / 16));
+    flakes = Array.from({ length: n }, () => ({ x: Math.random() * w, y: Math.random() * ht,
+      r: 1 + Math.random() * 2.4, s: 0.3 + Math.random() * 0.8, d: Math.random() * Math.PI * 2 }));
+  }
+  function tick() {
+    if (!running || !h.classList.contains("xmas")) return;
+    ctx.clearRect(0, 0, w, ht);
+    ctx.fillStyle = "rgba(150, 170, 200, 0.55)";
+    for (const f of flakes) {
+      f.y += f.s; f.d += 0.01; f.x += Math.sin(f.d) * 0.35;
+      if (f.y > ht + 4) { f.y = -4; f.x = Math.random() * w; }
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+    }
+    requestAnimationFrame(tick);
+  }
+  addEventListener("resize", size);
+  document.addEventListener("visibilitychange", () => {
+    running = document.visibilityState === "visible";
+    if (running) requestAnimationFrame(tick);
+  });
+  size(); requestAnimationFrame(tick);
+})();
 
 // ---- iPhone Home Screen blank-screen recovery ----
 // iOS can restore the app from its back-forward cache, or wake it after
