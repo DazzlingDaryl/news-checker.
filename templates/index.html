@@ -195,6 +195,10 @@
     }
     @keyframes twinkle { from { opacity: .45; } to { opacity: .95; } }
     html.xmas .xmas-greeting { display: block; width: 100%; color: #ffe9a8; font-size: 13px; font-weight: 600; margin-top: 2px; }
+    html.xmas .ny-count { display: inline-block; margin-top: 6px; padding: 2px 10px; border-radius: 12px;
+      background: rgba(255, 255, 255, .18); color: #fff; font-size: 12px; font-weight: 600;
+      font-variant-numeric: tabular-nums; }
+    html.xmas .ny-count:empty { display: none; }
     html.xmas .chip small { color: #0f6b3a; }
     html.xmas .headline .src { color: #b3122d; }
     html.xmas #snow { display: block; position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; }
@@ -218,6 +222,7 @@
     <span class="streak" id="streak" hidden></span>
     <span class="sub" style="width:100%">BBC, Reuters, AP, Guardian, Sky, GB News, Telegraph &amp; more</span>
     <span class="xmas-greeting xmas-only" id="xmas-greeting">Merry Christmas from News Checker ✨</span>
+    <span class="ny-count xmas-only" id="ny-count" aria-live="off"></span>
   </header>
   <canvas id="snow" class="xmas-only" aria-hidden="true"></canvas>
 
@@ -750,6 +755,16 @@ try {
   if (d.getMonth() === 11 && d.getDate() >= 27 || d.getMonth() === 0) {
     $("xmas-greeting").textContent = "Happy New Year from News Checker 🎆";
   }
+  // Small New Year countdown (to midnight on the phone's own clock)
+  const ny = new Date(2027, 0, 1, 0, 0, 0), pad = (n) => String(n).padStart(2, "0");
+  function countdown() {
+    const left = ny - Date.now();
+    if (left <= 0) { $("ny-count").textContent = "🎆 Happy New Year 2027!"; return; }
+    const s = Math.floor(left / 1000), d = Math.floor(s / 86400);
+    $("ny-count").textContent = `🎆 New Year in ${d ? d + "d " : ""}${pad(Math.floor(s % 86400 / 3600))}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`;
+    setTimeout(countdown, 1000 - (Date.now() % 1000));
+  }
+  countdown();
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const c = $("snow"), ctx = c.getContext("2d");
   let flakes = [], w = 0, ht = 0, running = true;
