@@ -914,17 +914,41 @@ def uk_today():
     return datetime.datetime.now(UK_TZ).date().isoformat()
 
 
+# Stories the daily poll skips, so "Real or Overhyped?" isn't asked about
+# crimes, deaths or abuse cases (those can still be checked as normal).
+POLL_SKIP = re.compile(
+    r"\b(murder\w*|kill\w*|manslaughter|stab\w*|shot|shooting(?!\s+stars?)\w*|gun\w*|knife|knives|"
+    r"rape\w*|sexual\w*|sex|assault\w*|abus\w*|paedophil\w*|groom\w*|indecent|"
+    r"jail\w*|prison\w*|sentenc\w*|convict\w*|guilty|court|courts|trial|charged|"
+    r"arrest\w*|police|terror\w*|attack\w*|bomb\w*|explosion|war|missile\w*|"
+    r"die|dies|died|dead|death\w*|body|bodies|crash\w*|inquest|suicide|funeral|"
+    r"missing|victim\w*|hostage\w*|injur\w*|fatal\w*)\b",
+    re.I,
+)
+
+
+def poll_friendly(title):
+    return len(title) >= 15 and not POLL_SKIP.search(title)
+
+
 def pick_poll_headline():
-    """Today's top headline: BBC News's lead story, or the newest headline if BBC is down."""
-    entries = fetch_feed(HEADLINE_FEEDS["BBC News"])
-    for e in entries or []:
-        title = clean_text(e.get("title", ""))
+    """Today's poll story: the BBC's highest-placed story that isn't about crime,
+    death or abuse; else the newest suitable headline from the other outlets."""
+    entries = fetch_feed(HEADLINE_FEEDS["BBC News"]) or []
+    titles = [(clean_text(e.get("title", "")), e.get("link", "")) for e in entries]
+    for title, link in titles:
+        if poll_friendly(title):
+            return {"headline": title, "link": link, "outlet": "BBC News"}
+    items = top_headlines(limit=40)
+    for a in items:
+        if poll_friendly(a["title"]):
+            return {"headline": a["title"], "link": a["link"], "outlet": a["outlet"]}
+    # Nothing suitable anywhere (very rare): fall back to the BBC's lead story
+    for title, link in titles:
         if len(title) >= 15:
-            return {"headline": title, "link": e.get("link", ""), "outlet": "BBC News"}
-    items = top_headlines()
+            return {"headline": title, "link": link, "outlet": "BBC News"}
     if items:
-        a = items[0]
-        return {"headline": a["title"], "link": a["link"], "outlet": a["outlet"]}
+        return {"headline": items[0]["title"], "link": items[0]["link"], "outlet": items[0]["outlet"]}
     return None
 
 
