@@ -708,7 +708,7 @@ CHRISTMAS_THEME_UNTIL = datetime.datetime(2027, 1, 2, 0, 0, tzinfo=UTC)
 # Developer contact details (Google Play's News & Magazines policy requires a
 # clearly labelled "Contact us" in the app and on the website). Change them here.
 DEVELOPER_NAME = "Astra North Retail"
-CONTACT_EMAIL = "northstargoodretail@outlook.com"
+CONTACT_EMAIL = "northstargoodsretail@outlook.com"
 
 
 @app.context_processor
