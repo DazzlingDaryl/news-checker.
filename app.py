@@ -705,10 +705,26 @@ def article_json(a, fact_check=False):
 CHRISTMAS_THEME_UNTIL = datetime.datetime(2027, 1, 2, 0, 0, tzinfo=UTC)
 
 
+# Developer contact details (Google Play's News & Magazines policy requires a
+# clearly labelled "Contact us" in the app and on the website). Change them here.
+DEVELOPER_NAME = "Astra North Retail"
+CONTACT_EMAIL = "northstargoodretail@outlook.com"
+
+
+@app.context_processor
+def contact_details():
+    return {"developer_name": DEVELOPER_NAME, "contact_email": CONTACT_EMAIL}
+
+
 @app.route("/")
 def index():
     xmas = datetime.datetime.now(UTC) < CHRISTMAS_THEME_UNTIL
     return render_template("index.html", xmas=xmas, xmas_until=CHRISTMAS_THEME_UNTIL.isoformat())
+
+
+@app.route("/contact")
+def contact():
+    return render_template("contact.html")
 
 
 # ---------------------------------------------------------------------------

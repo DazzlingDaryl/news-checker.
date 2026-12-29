@@ -204,6 +204,17 @@
     html.xmas #snow { display: block; position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; }
     @media (prefers-reduced-motion: reduce) { html.xmas header::after { animation: none; } html.xmas #snow { display: none; } }
 
+    /* ---- Contact us: header link and footer ---- */
+    .contact-link { color: #fff; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap;
+      background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .35); border-radius: 20px; padding: 3px 10px; }
+    .contact-link:hover, .contact-link:focus-visible { background: rgba(255, 255, 255, .3); }
+    html:not(.light) .contact-link { color: var(--text); background: var(--grey); border-color: var(--line); }
+    .site-footer { margin: 24px 0 8px; padding: 16px; border-radius: var(--radius); background: var(--panel);
+      border: 1px solid var(--line); text-align: center; font-size: 14px; color: var(--muted); }
+    .site-footer h2 { font-size: 16px; margin: 0 0 8px; color: var(--text); }
+    .site-footer p { margin: 6px 0; }
+    .site-footer a { color: var(--accent, var(--blue)); font-weight: 600; word-break: break-all; }
+
     #toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
       background: #2c323b; color: #fff; padding: 8px 14px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
     #toast.show { opacity: 1; }
@@ -220,6 +231,7 @@
   <header>
     <h1><span class="xmas-only" aria-hidden="true">🎄 </span>News Checker</h1>
     <span class="streak" id="streak" hidden></span>
+    <a class="contact-link" href="/contact">✉️ Contact us</a>
     <span class="sub" style="width:100%">BBC, Reuters, AP, Guardian, Sky, GB News, Telegraph &amp; more</span>
     <span class="xmas-greeting xmas-only" id="xmas-greeting">Merry Christmas from News Checker ✨</span>
     <span class="ny-count xmas-only" id="ny-count" aria-live="off"></span>
@@ -303,6 +315,13 @@
   <section id="results">
     <p class="muted">Paste a headline above and tap Check Headline, or tap one of today's headlines.</p>
   </section>
+  <footer class="site-footer" id="contact">
+    <h2>Contact us</h2>
+    <p>UK News Checker is developed by <strong>{{ developer_name }}</strong>.</p>
+    <p>Questions, feedback, corrections or sponsorship enquiries:<br>
+      <a href="mailto:{{ contact_email }}">{{ contact_email }}</a></p>
+    <p class="foot-links"><a href="/contact">Contact page</a></p>
+  </footer>
 </main>
 <div id="toast" role="status"></div>
 

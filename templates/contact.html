@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en-GB" class="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Contact us · UK News Checker</title>
+  <meta name="description" content="Contact {{ developer_name }}, the developer of UK News Checker.">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="color-scheme" content="light">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png">
+  <style>
+    :root { --text: #14111a; --muted: #5c5669; --line: #e7e0f0; --panel: #f8f5fb; --accent: #a8327f;
+      --grad: linear-gradient(105deg, #e0405e 0%, #b8338f 50%, #5a3ec0 100%); }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: #fff; color: var(--text); }
+    body { font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+    main { max-width: 720px; margin: 0 auto; padding: 14px 14px 40px; }
+    header { background: var(--grad); color: #fff; padding: 16px 18px; border-radius: 16px; margin: 4px 0 16px; }
+    header h1 { font-size: 24px; margin: 0; }
+    header p { margin: 4px 0 0; opacity: .9; font-size: 14px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; }
+    .card h2 { font-size: 17px; margin: 0 0 8px; }
+    .card p, .card li { color: var(--muted); }
+    .card ul { margin: 6px 0 0; padding-left: 20px; }
+    dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; }
+    dt { font-weight: 600; } dd { margin: 0; color: var(--muted); word-break: break-word; }
+    a { color: var(--accent); font-weight: 600; }
+    .email-btn { display: inline-block; margin-top: 12px; background: var(--grad); color: #fff; text-decoration: none;
+      padding: 10px 16px; border-radius: 10px; }
+    .back { display: inline-block; margin-top: 6px; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Contact us</h1>
+    <p>UK News Checker</p>
+  </header>
+
+  <section class="card">
+    <h2>Developer</h2>
+    <dl>
+      <dt>Developer</dt><dd>{{ developer_name }}</dd>
+      <dt>App</dt><dd>UK News Checker</dd>
+      <dt>Email</dt><dd><a href="mailto:{{ contact_email }}">{{ contact_email }}</a></dd>
+    </dl>
+    <a class="email-btn" href="mailto:{{ contact_email }}?subject=UK%20News%20Checker">✉️ Email us</a>
+  </section>
+
+  <section class="card">
+    <h2>Get in touch about</h2>
+    <ul>
+      <li>Questions or feedback about the app</li>
+      <li>Reporting a wrong or misleading result, or a problem with a news source</li>
+      <li>Privacy questions about the data the app uses</li>
+      <li>Sponsorship and advertising enquiries</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>About UK News Checker</h2>
+    <p>UK News Checker shows whether a headline is being reported by trusted outlets such as the BBC, Reuters,
+      AP, The Guardian, Sky News, GB News and The Telegraph, with links to each source. It shows whether a story
+      is being reported, not whether it is true, so please read the original articles.</p>
+  </section>
+
+  <a class="back" href="/">← Back to News Checker</a>
+</main>
+</body>
+</html>
