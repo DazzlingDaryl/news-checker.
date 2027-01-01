@@ -488,13 +488,15 @@ async function copyText(text) {
     document.execCommand("copy"); t.remove();
   }
 }
+const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=uk.co.astranorthretail.newschecker";
 function copyForWhatsApp() {
   if (!last) return;
   const strength = { well: "STRONG MATCH", partial: "PARTIAL MATCH", unverified: "NO MATCH FOUND" }[last.level];
   const strong = last.matches.filter((a) => a.trusted && a.strength === "Strong match").map((a) => a.outlet);
   const detail = strong.length ? ` (${[...new Set(strong)].slice(0, 3).join(", ")})` : "";
-  const text = `Checked on UK News Checker: "${last.claim}" — ${strength}${detail}. ` +
-               `Check it yourself: ${location.origin}`;
+  const text = `Checked on UK News Checker: "${last.claim}" — ${strength}${detail}.` +
+               `\n\nGet the app on Google Play: ${PLAY_STORE_URL}` +
+               `\nOr check online: ${location.origin}`;
   copyText(text).then(() => toast("Copied!"));
 }
 
