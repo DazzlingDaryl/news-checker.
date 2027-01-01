@@ -150,16 +150,18 @@
        (the dark colours above stay as a base, e.g. for a future dark-mode switch) */
     html.light {
       color-scheme: only light;   /* stop phones' dark mode from auto-darkening the app */
-      --bg: #ffffff; --panel: #f8f5fb; --card: #ffffff; --card-hover: #f5f0fb;
-      --text: #14111a; --muted: #5c5669; --faint: #8a8496; --line: #e7e0f0;
-      --grey: #eee8f6; --grey-hover: #e3dbf0; --blue: #a8327f; --blue-hover: #922b6f;
-      --accent: #a8327f;
-      --grad: linear-gradient(105deg, #e0405e 0%, #b8338f 50%, #5a3ec0 100%);
+      /* Astra North Retail brand: navy, royal blue, sky blue and gold (from the logo) */
+      --bg: #ffffff; --panel: #f5f8fd; --card: #ffffff; --card-hover: #eff4fc;
+      --text: #0b1430; --muted: #55607a; --faint: #8690a6; --line: #dfe6f2;
+      --grey: #e9eef7; --grey-hover: #dbe3f1; --blue: #1565b0; --blue-hover: #10559a;
+      --accent: #1565b0; --gold: #d4ae4e; --gold-text: #9c7a1f;
+      --grad: linear-gradient(105deg, #0b1a45 0%, #14408f 55%, #1f7fd0 100%);
     }
     html.light .panel { border: 1px solid var(--line); }
-    html.light header { background: var(--grad); color: #fff; padding: 14px 16px; border-radius: 16px; margin: 4px 0 14px; }
+    html.light header { background: var(--grad); color: #fff; padding: 14px 16px; border-radius: 16px; margin: 4px 0 14px;
+      box-shadow: inset 0 -3px 0 var(--gold); }
     html.light header .sub { color: rgba(255, 255, 255, .85); }
-    html.light .streak { background: rgba(255, 255, 255, .18); color: #fff; border-color: rgba(255, 255, 255, .35); }
+    html.light .streak { background: rgba(255, 255, 255, .14); color: #fff; border-color: rgba(212, 174, 78, .7); }
     html.light .primary, html.light .card a.btn { background: var(--grad); }
     html.light .primary:not(:disabled):hover, html.light .card a.btn:hover { filter: brightness(1.08); }
     html.light .secondary { color: var(--text); }
@@ -168,13 +170,13 @@
     html.light .card, html.light .headline { border: 1px solid var(--line); }
     html.light .headline .src { color: var(--accent); }
     html.light .chip { background: #fff; border-color: var(--line); color: var(--text); }
-    html.light .chip:hover, html.light .chip:focus-visible { background: #fcf8fe; border-color: var(--accent); }
-    html.light .chip small { color: #d2304f; }
-    html.light .meter { background: #eee8f6; }
+    html.light .chip:hover, html.light .chip:focus-visible { background: #f5f9ff; border-color: var(--accent); }
+    html.light .chip small { color: var(--gold-text); }
+    html.light .meter { background: #e9eef7; }
     html.light .pct .r { color: #1f7a3a; } html.light .pct .o { color: #b65a22; }
     html.light .warn { color: #a86400; } html.light .error { color: #d2304f; }
-    html.light .spinner i { border-color: #e7e0f0; border-top-color: var(--accent); }
-    html.light #toast { background: #241d33; }
+    html.light .spinner i { border-color: #dfe6f2; border-top-color: var(--accent); }
+    html.light #toast { background: #0b1a45; }
     html.light #banner, html.light #banner h2 { color: #fff; }
 
     /* ---- Christmas theme (until after New Year; switches itself off) ---- */
