@@ -6,7 +6,7 @@
   <title>UK News Checker</title>
   <meta name="description" content="Cross-check a headline against BBC, Reuters, AP, The Guardian, Sky News, GB News, The Telegraph and more.">
   <meta name="theme-color" content="#ffffff">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="only light">
 
   <!-- PWA / Add to Home Screen -->
   <link rel="manifest" href="/manifest.json">
@@ -149,7 +149,7 @@
     /* ---- News Checker light theme: white with a rose-magenta-indigo gradient ----
        (the dark colours above stay as a base, e.g. for a future dark-mode switch) */
     html.light {
-      color-scheme: light;
+      color-scheme: only light;   /* stop phones' dark mode from auto-darkening the app */
       --bg: #ffffff; --panel: #f8f5fb; --card: #ffffff; --card-hover: #f5f0fb;
       --text: #14111a; --muted: #5c5669; --faint: #8a8496; --line: #e7e0f0;
       --grey: #eee8f6; --grey-hover: #e3dbf0; --blue: #a8327f; --blue-hover: #922b6f;

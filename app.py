@@ -702,7 +702,7 @@ def article_json(a, fact_check=False):
 # Seasonal Christmas theme. Switches itself off at this time (midnight UK going
 # into 2 January; UK time is UTC in winter) and the normal theme returns with no
 # redeploy needed. Styling only: nothing here touches the manifest or the Play app.
-CHRISTMAS_THEME_UNTIL = datetime.datetime(2027, 1, 2, 0, 0, tzinfo=UTC)
+CHRISTMAS_THEME_UNTIL = datetime.datetime(2027, 1, 1, 19, 0, tzinfo=UTC)   # ended early at Daryl's request
 
 
 # Developer contact details (Google Play's News & Magazines policy requires a
