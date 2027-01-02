@@ -211,6 +211,9 @@
       background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .35); border-radius: 20px; padding: 3px 10px; }
     .contact-link:hover, .contact-link:focus-visible { background: rgba(255, 255, 255, .3); }
     html:not(.light) .contact-link { color: var(--text); background: var(--grey); border-color: var(--line); }
+    .sound-toggle { background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .35); border-radius: 20px;
+      font-size: 14px; line-height: 1; padding: 3px 10px; min-height: 30px; }
+    html:not(.light) .sound-toggle { background: var(--grey); border-color: var(--line); }
     .site-footer { margin: 24px 0 8px; padding: 16px; border-radius: var(--radius); background: var(--panel);
       border: 1px solid var(--line); text-align: center; font-size: 14px; color: var(--muted); }
     .site-footer h2 { font-size: 16px; margin: 0 0 8px; color: var(--text); }
@@ -234,6 +237,7 @@
     <h1><span class="xmas-only" aria-hidden="true">🎄 </span>News Checker</h1>
     <span class="streak" id="streak" hidden></span>
     <a class="contact-link" href="/contact">✉️ Contact us</a>
+    <button class="sound-toggle" id="sound" type="button" aria-label="Button sounds" aria-pressed="true">🔊</button>
     <span class="sub" style="width:100%">BBC, Reuters, AP, Guardian, Sky, GB News, Telegraph &amp; more</span>
     <span class="xmas-greeting xmas-only" id="xmas-greeting">Merry Christmas from News Checker ✨</span>
     <span class="ny-count xmas-only" id="ny-count" aria-live="off"></span>
@@ -350,6 +354,57 @@ function toast(msg) {
   clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("show"), 1800);
 }
 
+// ---- Button sounds (made in the browser, so there are no audio files to load) ----
+const sfx = (() => {
+  let ctx = null, on = true;
+  try { on = localStorage.getItem("nc-sound") !== "off"; } catch (e) {}
+  // On iPhones: play alongside the user's own music and respect the silent switch
+  try { if (navigator.audioSession) navigator.audioSession.type = "ambient"; } catch (e) {}
+
+  function wake() {                          // phones only allow sound after a tap
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!ctx) ctx = new AC();
+    if (ctx.state !== "running") ctx.resume().catch(() => {});
+    return ctx;
+  }
+  function note(freq, at, len, vol, type = "sine", slideTo) {
+    const t = ctx.currentTime + 0.005 + at, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + len);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + len + 0.02);
+  }
+  function tick(at, vol, pitch) {            // a tiny burst of noise, like a mouse button
+    const n = Math.floor(ctx.sampleRate * 0.012), buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (n * 0.16));
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = buf; f.type = "bandpass"; f.frequency.value = pitch; f.Q.value = 1.1; g.gain.value = vol;
+    s.connect(f).connect(g).connect(ctx.destination); s.start(ctx.currentTime + 0.005 + at);
+  }
+  const SOUNDS = {
+    click: () => { tick(0, 0.5, 2600); tick(0.055, 0.28, 3600); },           // press, release
+    vote: () => note(380, 0, 0.11, 0.16, "sine", 820),                        // pop
+    copied: () => { note(1175, 0, 0.07, 0.08); note(1568, 0.08, 0.12, 0.08); },
+    well: () => { note(659, 0, 0.16, 0.12); note(880, 0.11, 0.18, 0.12); note(1319, 0.22, 0.38, 0.1); },
+    partial: () => { note(659, 0, 0.16, 0.12); note(784, 0.13, 0.3, 0.11); },
+    unverified: () => { note(523, 0, 0.18, 0.12); note(440, 0.15, 0.34, 0.12); },  // calm, not an alarm
+    error: () => note(220, 0, 0.16, 0.14, "triangle", 165),
+  };
+  function play(name) {
+    if (!on || document.hidden || !SOUNDS[name] || !wake()) return;
+    try { SOUNDS[name](); } catch (e) {}     // sound must never break the app
+  }
+  function toggle() {
+    on = !on;
+    try { localStorage.setItem("nc-sound", on ? "on" : "off"); } catch (e) {}
+    return on;
+  }
+  return { play, toggle, isOn: () => on };
+})();
+
 // ---- Today's Top Headlines ----
 async function loadHeadlines(force) {
   const box = $("headlines");
@@ -402,6 +457,7 @@ async function runCheck() {
   const claim = $("claim").value.replace(/\s+/g, " ").trim();
   if (claim.length < 8) {
     $("results").replaceChildren(el("p", { class: "warn", text: "Please paste a longer headline or claim." }));
+    sfx.play("error");
     return;
   }
   setBusy(true); hideBanner();
@@ -416,6 +472,7 @@ async function runCheck() {
   } catch (e) {
     const msg = e instanceof TypeError ? "Couldn't reach the server. Check your connection and try again." : e.message;
     $("results").replaceChildren(el("p", { class: "error", text: msg }));
+    sfx.play("error");
   }
   setBusy(false);
 }
@@ -462,6 +519,7 @@ function render(r, restoring) {
   $("results").replaceChildren(...out);
 
   if (restoring) return;
+  sfx.play(r.level);                         // well, partial or unverified
   if (window.innerHeight < 800 || window.innerWidth < 600) toggleHeadlines(false);   // give the results room on phones
   banner.scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -478,7 +536,7 @@ async function copySummary() {
   if (last.not_found.length) lines.push("", "Not found yet in: " + last.not_found.join(", "));
   const text = lines.join("\n");
   await copyText(text);
-  $("copy").textContent = "Copied ✓"; toast("Summary copied");
+  $("copy").textContent = "Copied ✓"; toast("Summary copied"); sfx.play("copied");
   setTimeout(() => ($("copy").textContent = "Copy Summary"), 1500);
 }
 
@@ -499,7 +557,7 @@ function copyForWhatsApp() {
   const text = `Checked on UK News Checker: "${last.claim}" — ${strength}${detail}.` +
                `\n\nGet the app on Google Play: ${PLAY_STORE_URL}` +
                `\nOr check online: ${location.origin}`;
-  copyText(text).then(() => toast("Copied!"));
+  copyText(text).then(() => { toast("Copied!"); sfx.play("copied"); });
 }
 
 // ---- Daily streak (stored only in this browser) ----
@@ -577,7 +635,7 @@ async function vote(choice) {
     if (!res.ok) throw new Error(data.error);
     try { localStorage.setItem("nc-vote-" + data.date, choice); } catch (e) {}
     showPoll(data);
-    toast("Vote counted");
+    toast("Vote counted"); sfx.play("vote");
   } catch (e) {
     toast("Couldn't send your vote. Try again.");
   } finally {
@@ -727,6 +785,18 @@ async function loadTrending(force) {
 }
 
 // ---- Wire up ----
+// One listener covers every button, including headlines and topics added later
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button, a.btn, .contact-link");
+  if (b && b.id !== "sound" && !b.disabled && b.getAttribute("aria-disabled") !== "true") sfx.play("click");
+}, true);
+function showSound() {
+  $("sound").textContent = sfx.isOn() ? "🔊" : "🔇";
+  $("sound").setAttribute("aria-pressed", String(sfx.isOn()));
+  $("sound").title = sfx.isOn() ? "Sounds on: tap to mute" : "Sounds off: tap to turn on";
+}
+$("sound").addEventListener("click", () => { sfx.toggle(); showSound(); sfx.play("click"); });
+showSound();
 $("check").addEventListener("click", runCheck);
 $("clear").addEventListener("click", () => {
   if (busy) return;
